@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OBOys6V9gYNpvoU07/tOQU8qrYRlrBXrW2XRDqeCYfg='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MQ8ob+thzQ3ImnTojRVi3oGKaCkllhv+owcBeRmDp0M='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -938,8 +938,100 @@ function prepareTreeArt(){
   const cols=baseCols+(row<extra?1:0);
   for(let col=0;col<cols;col++)mail.set([col*810/cols,row*533/rows,810/cols,533/rows],order[k++]*4);
  }
- treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,
-  head:new Int32Array(48),next:new Int32Array(n),detail:1,slow:0,setupMs:performance.now()-began};
+  treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,
+   head:new Int32Array(48),next:new Int32Array(n),detail:1,slow:0,setupMs:performance.now()-began};
+  prepareTreeMasks(treeArt);
+ }
+// Rasterize glyph coverage once. The dynamic tree uses premultiplied integer
+// source-over, not one Canvas drawImage command per particle. Text and the
+// final envelope retain their original, separately cached resolution.
+function prepareTreeMasks(a){
+ const began=performance.now();
+ const {marks,cell,levels,depths,glyphAtlas}=a,min=2,max=32,stride=34,cols=32;
+ const count=marks.length*2*(max-min+1),sheet=layer(cols*stride,Math.ceil(count/cols)*stride,1,true);
+ for(let style=0;style<2;style++)for(let ch=0;ch<marks.length;ch++)for(let size=min;size<=max;size++){
+  const id=((style*marks.length+ch)*(max-min+1)+size-min),x=id%cols*stride,y=Math.floor(id/cols)*stride;
+  sheet.drawImage(glyphAtlas.canvas,ch*cell,style*depths*levels*cell,cell,cell,x,y,size,size);
+ }
+ const data=sheet.getImageData(0,0,sheet.canvas.width,sheet.canvas.height).data,masks=[];
+ for(let id=0;id<count;id++){
+  const size=id%(max-min+1)+min,x=id%cols*stride,y=Math.floor(id/cols)*stride,offsets=[],alpha=[];
+  for(let sy=0;sy<size;sy++)for(let sx=0;sx<size;sx++){
+   const value=data[((y+sy)*sheet.canvas.width+x+sx)*4+3];
+   if(value){offsets.push(sy*64+sx);alpha.push(value)}
+  }
+  masks.push({size,offsets:Uint16Array.from(offsets),alpha:Uint8Array.from(alpha)});
+ }
+ const colors=new Uint32Array(4*depths*levels*256),straight=new Uint8Array(65536);
+ const palette=[[26,138,99],[255,211,119],[246,75,98],[189,239,255]];
+ for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
+  const gain=kind===0?.40+depth*.15:.43+depth*.142;
+  const rgb=palette[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1)))),row=(kind*depths+depth)*levels+heat;
+  for(let alpha=0;alpha<256;alpha++)colors[row*256+alpha]=(alpha<<24)|(Math.round(rgb[2]*alpha/255)<<16)|(Math.round(rgb[1]*alpha/255)<<8)|Math.round(rgb[0]*alpha/255);
+ }
+ for(let alpha=1;alpha<256;alpha++)for(let value=0;value<256;value++)straight[alpha*256+value]=Math.min(255,Math.round(value*255/alpha));
+ a.masks=masks;a.colors=colors;a.straight=straight;a.maskMin=min;a.maskMax=max;
+ a.setupMs+=performance.now()-began;
+}
+function prepareTreeRaster(a,scale){
+ const ratio=dpr,w=scene.width,h=scene.height;
+ if(a.raster?.w===w&&a.raster?.h===h&&a.raster?.scale===scale)return a.raster;
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const pen=canvas.getContext('2d'),image=pen.createImageData(w,h);
+ const mailW=Math.ceil(810*scale*ratio),mailH=Math.ceil(533*scale*ratio),target=layer(mailW,mailH,1,true);
+ target.drawImage(closedMail.canvas,0,0,mailW,mailH);
+ const source=target.getImageData(0,0,mailW,mailH),mailPixels=new Uint32Array(source.data.buffer),tiles=new Int32Array(a.n*4);
+ for(let i=0;i<mailPixels.length;i++){
+  const c=mailPixels[i],alpha=c>>>24;
+  mailPixels[i]=(alpha<<24)|(Math.round((c>>>16&255)*alpha/255)<<16)|(Math.round((c>>>8&255)*alpha/255)<<8)|Math.round((c&255)*alpha/255);
+ }
+ for(let i=0;i<a.n;i++){
+  const m=i*4,x=Math.round(a.mail[m]/810*mailW),y=Math.round(a.mail[m+1]/533*mailH);
+  tiles[m]=x;tiles[m+1]=y;tiles[m+2]=Math.round((a.mail[m]+a.mail[m+2])/810*mailW)-x;tiles[m+3]=Math.round((a.mail[m+1]+a.mail[m+3])/533*mailH)-y;
+ }
+ return a.raster={canvas,pen,image,pixels:new Uint32Array(image.data.buffer),touched:new Uint32Array(w*h),count:0,w,h,ratio,scale,mailPixels,mailW,tiles};
+}
+function treePixel(r,p,source){
+ const alpha=source>>>24;if(!alpha)return;
+ const dest=r.pixels[p];if(!dest)r.touched[r.count++]=p;
+ const inv=256-alpha;
+ const rb=(source&0xff00ff)+(((dest&0xff00ff)*inv>>>8)&0xff00ff);
+ const g=(source&0xff00)+(((dest&0xff00)*inv>>>8)&0xff00);
+ r.pixels[p]=((alpha+((dest>>>24)*inv>>>8))<<24)|(rb&0xff00ff)|(g&0xff00);
+}
+function treeGlyph(a,r,ch,kind,row,x,y,extent,opacity){
+ const size=Math.max(a.maskMin,Math.min(a.maskMax,Math.round(extent*r.ratio)));
+ const style=kind===0?0:1,mask=a.masks[(style*a.marks.length+ch)*(a.maskMax-a.maskMin+1)+size-a.maskMin];
+ const ox=Math.round(x*r.ratio-size/2),oy=Math.round(y*r.ratio-size/2),base=oy*r.w+ox;
+ const inside=ox>=0&&oy>=0&&ox+size<=r.w&&oy+size<=r.h,{offsets,alpha}=mask,colors=a.colors,lookup=row*256;
+ for(let j=0;j<offsets.length;j++){
+  const coverage=Math.round(alpha[j]*opacity);if(!coverage)continue;
+  const q=offsets[j],dx=q&63,dy=q>>>6;
+  if(!inside&&(ox+dx<0||ox+dx>=r.w||oy+dy<0||oy+dy>=r.h))continue;
+  treePixel(r,base+dy*r.w+dx,colors[lookup+coverage]);
+ }
+}
+function treeMailTile(r,i,x,y,opacity){
+ const m=i*4,sx=r.tiles[m],sy=r.tiles[m+1],w=r.tiles[m+2],h=r.tiles[m+3];
+ const ox=Math.round(x*r.ratio-w/2),oy=Math.round(y*r.ratio-h/2),amount=Math.round(opacity*256);
+ for(let dy=0;dy<h;dy++){
+  const py=oy+dy;if(py<0||py>=r.h)continue;
+  for(let dx=0;dx<w;dx++){
+   const px=ox+dx;if(px<0||px>=r.w)continue;
+   const c=r.mailPixels[(sy+dy)*r.mailW+sx+dx];
+   const rb=((c&0xff00ff)*amount>>>8)&0xff00ff,g=((c&0xff00)*amount>>>8)&0xff00,alpha=(c>>>24)*amount>>>8;
+   treePixel(r,py*r.w+px,(alpha<<24)|rb|g);
+  }
+ }
+}
+function uploadTree(a,r){
+ const {pixels,touched,count,w,h}=r,{straight}=a;
+ for(let j=0;j<count;j++){
+  const p=touched[j],c=pixels[p],alpha=c>>>24,offset=alpha*256;
+  pixels[p]=(alpha<<24)|(straight[offset+(c>>>16&255)]<<16)|(straight[offset+(c>>>8&255)]<<8)|straight[offset+(c&255)];
+ }
+ r.pen.putImageData(r.image,0,0);
+ ctx.drawImage(r.canvas,0,0,w/r.ratio,h/r.ratio);
 }
 function treePose(){
  const w=width-safeInsets.left-safeInsets.right,h=height-safeInsets.top-safeInsets.bottom;
@@ -977,7 +1069,10 @@ function evergreen(ms){
  const angle=treeAngle(ms),cos=Math.cos(angle),sin=Math.sin(angle);
  const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
  ctx.save();const {scale,top}=frame(0);ctx.restore();hint.style.opacity=0;
- const left=safeInsets.left+(width-safeInsets.left-safeInsets.right)/2-405*scale;
+  const left=safeInsets.left+(width-safeInsets.left-safeInsets.right)/2-405*scale;
+  const raster=prepareTreeRaster(a,scale),{pixels,touched}=raster;
+  for(let j=0;j<raster.count;j++)pixels[touched[j]]=0;
+  raster.count=0;
  head.fill(-1);
  for(let i=0;i<n;i++){
   const k=i*6,p=i*8,m=i*4,seed=noise(i*131+3),h=clamp(model[k+1]+.5);
@@ -1007,7 +1102,8 @@ function evergreen(ms){
   const bucket=Math.max(0,Math.min(47,Math.floor((z*(1-gather)+.46)/.92*47)));
   next[i]=head[bucket];head[bucket]=i;
  }
- ctx.save();
+  const projectionEnd=performance.now();
+  ctx.save();
  for(let b=0;b<48;b++)for(let i=head[b];i!==-1;i=next[i]){
   const k=i*6,p=i*8,m=i*4,kind=model[k+3],u=projected[p+5];
   // Art-only adaptation is bounded: structural tips, baubles and every cable
@@ -1017,23 +1113,22 @@ function evergreen(ms){
   const tile=step(.60,.94,u),heat=Math.round(step(.08,.70,u)*(levels-1));
   const row=(kind*depths+projected[p+4])*levels+heat;
   if(tile<1&&needleAlpha>0){
-   ctx.globalAlpha=projected[p+3]*(1-tile)*needleAlpha*(kind===1?.78+.22*Math.sin(ms*.002+i)**2:1);
-   ctx.drawImage(a.glyphAtlas.canvas,model[k+4]*cell,row*cell,cell,cell,x-extent/2,y-extent/2,extent,extent);
+    const opacity=projected[p+3]*(1-tile)*needleAlpha*(kind===1?.78+.22*Math.sin(ms*.002+i)**2:1);
+    treeGlyph(a,raster,model[k+4],kind,row,x,y,extent,opacity);
   }
   if(tile>0){
-   const w=mail[m+2]*scale,h=mail[m+3]*scale;
-   const seam=.12*tile*(1-step(.96,1,u));
-   ctx.globalAlpha=tile;
-   ctx.drawImage(closedMail.canvas,mail[m]*density,mail[m+1]*density,mail[m+2]*density,mail[m+3]*density,x-w/2,y-h/2,w+seam,h+seam);
+    treeMailTile(raster,i,x,y,tile);
   }
  }
- ctx.restore();
+  const rasterEnd=performance.now();
+  uploadTree(a,raster);
+  ctx.restore();
  const exact=step(treeTiming.end-180,treeTiming.end-30,ms);
  if(exact>0){ctx.save();ctx.globalAlpha=exact;frame(0);show(closedMail,0,0);ctx.restore()}
  const cost=performance.now()-began;
  a.slow=cost>23?Math.min(40,a.slow+1):Math.max(0,a.slow-1);
  if(a.slow>=24)a.detail=2/3;
- a.last={ms,angle,morph,frontier:clamp((ms-700)/2800),costMs:cost};
+  a.last={ms,angle,morph,frontier:clamp((ms-700)/2800),costMs:cost,projectionMs:projectionEnd-began,rasterMs:rasterEnd-projectionEnd,uploadMs:performance.now()-rasterEnd};
 }
 function fold(t){
  if(t<=0){flower();return}
