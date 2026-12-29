@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BCG84fn1URL8zlohRqZG25b/jwb3ztnF0MxAZPpoSQA='; script-src-attr 'none'; style-src 'sha256-hyHODe6sYOa44jbVLAg/OK/XP3MRyb4El0HaKfD7XCA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LQhRwBrl5X2sS5HwXPRBHbfv1wOYrGDvJvHN1Fbuae4='; script-src-attr 'none'; style-src 'sha256-hyHODe6sYOa44jbVLAg/OK/XP3MRyb4El0HaKfD7XCA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040b24">
@@ -360,12 +360,32 @@ const tau=Math.PI*2;
 const noise=i=>(Math.imul(i^(i>>>7),0x9e3779b1)>>>0)/4294967296;
 const inks=['#131342','#222071','#352bab','#5036dd','#7145fc','#945cff','#b17aff','#cb9aff','#e4c5ff','#e6efff','#ffffff'];
 const shade=v=>inks[Math.max(0,Math.min(10,Math.round(v)))];
+const paperInk='#233c50',paperBase='#e8edee';
+const snowInks=['#819ba9','#a6b9c3','#c8d4da','#dce4e7','#edf1f2','#f6f7f5','#ffffff'];
+const snowShade=v=>snowInks[Math.max(0,Math.min(6,Math.round(v)))];
+const paperGrain=layer(48,56,1);paperGrain.font=`10px ${face}`;
+for(let x=9;x<48;x+=12)for(let y=8;y<56;y+=14)stamp(paperGrain,x,y,'.',noise(x*113+y*17)>.5?'#d6dfe0':'#ffffff');
+function snowprint(p,x,y,size,color='#738f9e'){
+ p.save();p.translate(x,y);p.font=`${size}px ${face}`;
+ for(const [dx,dy,ch] of [[-1,-1,'\\'],[1,-1,'/'],[-1,1,'/'],[1,1,'\\'],[0,-1.5,'|'],[0,1.5,'|'],[-1.5,0,'-'],[1.5,0,'-'],[0,0,'*']])stamp(p,dx*size*.6,dy*size*.6,ch,color);
+ p.restore();
+}
+function pineprint(p,x,y){
+ p.save();p.font=`bold 13px ${face}`;
+ for(let i=0;i<17;i++){
+  const px=x+i*8,py=y-i*2.1;
+  stamp(p,px,py,'_', '#436e60');
+  stamp(p,px-2,py-7,'\\','#39745f');stamp(p,px+3,py+6,'/','#578675');
+  if(i===4||i===12)stamp(p,px,py+12,'o','#a4384a');
+ }
+ p.restore();
+}
 // A shallow, curved V on the lining and a longer pointed outer flap.
 // Light and shade are carried by the density and direction of the etching.
 function envelope(){
  back=layer(810,533);pocket=layer(810,533);flap=layer(810,350);
  star=layer(190,190,2);closedMail=layer(810,533);
- back.fillStyle=bg;back.fillRect(0,0,810,533);
+  back.fillStyle=paperBase;back.fillRect(0,0,810,533);
   for(const p of [back,pocket,flap])p.font=`bold 14px ${face}`;
  for(let i=0;i<101;i++)for(let j=0;j<53;j++){
   const x=5+8*i,y=6+10*j,u=Math.abs(i-50)/50,v=j/52;
@@ -373,39 +393,41 @@ function envelope(){
   const lip=Math.round(21*(1-u**1.34)),tip=Math.round(32*(1-u**1.19));
   const seam=Math.round(23+29*u),edge=Math.min(i,100-i,j,52-j);
   const glint=1.6*Math.cos(5*u+v*3)+n;
-  stamp(back,x,y,j===0?'_':'.',shade(j?1+u*2:8));
+   stamp(back,x,y,j===0?'_':':',snowShade(j?3+u*2:1));
   if(j>=lip){
-   pocket.fillStyle=bg;pocket.fillRect(x-4,y-5,8,10);
+    const tone=Math.round(220+v*13);
+    pocket.fillStyle=`rgb(${tone},${tone+5},${tone+7})`;pocket.fillRect(x-4,y-5,8,10);
    const lower=j>=seam;
    let mark=lower?(n<.51?'=':n<.75?':':'+'):(left?'/':'\\');
-   let light=lower?1.6+2*v+glint*.8:2+u*4.2+glint*.85;
+    let light=lower?4.7+v*.5+n*.8:4.2+u+glint*.3;
    if(!lower&&n<.35)mark=':';
-   if(j===seam){mark='+';light=8+glint}
-   if(j===seam-1||j===seam-2)light*=.25;
-   if(j===lip){mark='+';light=9+glint}
-   if(!edge){mark=j===52?'_':'|';light=5+glint}
-   stamp(pocket,x,y,mark,shade(light));
+    if(j===seam){mark='+';light=1.5}
+    if(j===seam-1)light=2.5;
+    if(j===lip){mark='+';light=1}
+    if(!edge){mark=j===52?'_':'|';light=1.5}
+    stamp(pocket,x,y,mark,snowShade(light));
   }
   if(j<=tip){
-   flap.fillStyle=bg;flap.fillRect(x-4,y-5,8,10);
+    flap.fillStyle='#e7ecee';flap.fillRect(x-4,y-5,8,10);
    const d=tip-j;
-   let mark=n<.36?':':n<.74?'=':'+',light=5.8+u-4*v+glint;
-   if(d===0||d===2){mark=d?(left?'\\':'/'):'*';light=d?6+glint:10}
-   if(d===1)light=1;
-   if(j===0){mark='-';light=8+glint}
-   stamp(flap,x,y,mark,shade(light));
+    let mark=n<.36?':':n<.74?'=':'+',light=5.2+u*.3-v*.5+n*.8;
+    if(d===0||d===2){mark=d?(left?'\\':'/'):'+';light=d?5:1}
+    if(d===1)light=2;
+    if(j===0){mark='-';light=2}
+    stamp(flap,x,y,mark,snowShade(light));
   }
  }
-  star.font=`bold 11px ${face}`;
+   snowprint(flap,174,72,14);snowprint(flap,636,72,14);snowprint(flap,405,92,10,'#91a8b3');
+   pineprint(pocket,61,464);
+   pocket.font=`15px ${face}`;stamp(pocket,687,475,'2 0 2 7','#6e8792');
+   star.font=`bold 10px ${face}`;
  for(let i=-15;i<=15;i++)for(let j=-13;j<=13;j++){
   const x=i*6,y=j*7,u=Math.abs(x),v=Math.abs(y),r=Math.hypot(x,y);
-  const point=Math.sqrt(u/105)+Math.sqrt(v/113);
-  if(point>1.11&&r>43)continue;
-  star.fillStyle=bg;star.fillRect(92+x,91+y,6,8);
-  const facet=(u>v)!==(x*y>0);
-  const mark=!i||!j?'@':facet?'%':x*y>0?'\\':'/';
-  stamp(star,95+x,95+y,point<1.11?mark:'.',point>1.11?shade(r>38?7:2):facet||!i||!j?'#fff':shade(6+u/21));
- }
+   if(r>49+2*Math.sin(Math.atan2(y,x)*10))continue;
+   star.fillStyle=r>43?'#76283d':'#a52f49';star.fillRect(92+x,91+y,6,8);
+   stamp(star,95+x,95+y,r>41?':':'=',r>41?'#d98c91':y<0?'#ce5866':'#8e2941');
+  }
+  snowprint(star,95,95,16,'#fff0ba');
  shadeLayer=layer(810,360);shadow(shadeLayer);
   for(const p of [back,pocket,shadeLayer,flap,star]){
    closedMail.drawImage(p.canvas,p===star?310:0,p===star?202:0,p.w,p.h);
@@ -441,19 +463,22 @@ function envelope(){
    const p=layer(w,h);p.save();p.beginPath();
    points.forEach(([x,y],i)=>i?p.lineTo(x-left,y-top):p.moveTo(x-left,y-top));p.closePath();p.clip();
    p.drawImage(closedMail.canvas,-left,-top,810,533);p.restore();
-   fragments.push({p,x:left+w/2,y:top+h/2,id,rand:noise(id*331+29)});
+    const tint=layer(w,h);tint.drawImage(p.canvas,0,0,w,h);
+    tint.globalCompositeOperation='source-atop';tint.fillStyle='#8065ae';tint.globalAlpha=.86;tint.fillRect(0,0,w,h);tint.globalAlpha=1;
+    fragments.push({p,tint,x:left+w/2,y:top+h/2,id,rand:noise(id*331+29)});
   }
  }
 function shadow(p){
   p.font=`bold 14px ${face}`;
  for(let i=0;i<=100;i++){
   const y=6+10*Math.round(32*(1-Math.abs(i-50)**1.19/50**1.19));
-  p.fillStyle=bg;p.fillRect(1+i*8,y+5,8,18);
-  stamp(p,5+i*8,y+15,':',inks[0]);
+   p.fillStyle='#b7c8d0';p.fillRect(1+i*8,y+5,8,8);
+   stamp(p,5+i*8,y+11,':','#8ba4b1');
  }
 }
 function letter(){
-  paper=layer(750,paperH);paper.fillStyle=bg;paper.fillRect(0,0,750,paperH);
+   paper=layer(750,paperH);paper.fillStyle='#f2f4f2';paper.fillRect(0,0,750,paperH);
+   paper.fillStyle=paper.createPattern(paperGrain.canvas,'repeat');paper.fillRect(0,0,750,paperH);
   paper.font=`12px ${face}`;
   // Open engraved corners instead of a second, dotted envelope texture.
   for(const x of [18,732])for(let j=0;j<7;j++){
@@ -462,27 +487,23 @@ function letter(){
   for(let i=0;i<9;i++)for(const y of [18,paperH-18]){
    stamp(paper,22+i*9,y,'-','#686183');stamp(paper,728-i*9,y,'-','#686183');
   }
-  paper.font=`17px ${face}`;stamp(paper,375,paperH*.058,'·  З И М Н Я Я  П О Ч Т А  ·','#a9a7c4');
-  paper.drawImage(festiveHeading.canvas,109,paperH*.115,532,222);
-  paper.font=`24px ${face}`;stamp(paper,375,paperH*.465,'—  2 0 2 7  —','#e8dcba');
+   paper.font=`17px ${face}`;stamp(paper,375,paperH*.058,'·  З И М Н Я Я  П О Ч Т А  ·','#4d6977');
+   const print=layer(1440,600,1);print.drawImage(heading.canvas,0,0);print.globalCompositeOperation='source-in';print.fillStyle=paperInk;print.fillRect(0,0,1440,600);
+   paper.drawImage(print.canvas,109,paperH*.115,532,222);
+   paper.font=`24px ${face}`;stamp(paper,375,paperH*.465,'—  2 0 2 7  —','#795d32');
   // The ornaments belong to the cached sheet and travel behind its lip.
   // Leave the greeting, year and all four wish lines their own clear bands.
-  function snowflake(x,y,size){
-    paper.save();paper.translate(x,y);paper.font=`${size}px ${face}`;
-   for(const [dx,dy,ch] of [[-1,-1,'\\'],[1,-1,'/'],[-1,1,'/'],[1,1,'\\'],[0,-1.5,'|'],[0,1.5,'|'],[-1.5,0,'-'],[1.5,0,'-'],[0,0,'*']])stamp(paper,dx*size*.6,dy*size*.6,ch,dx||dy?ice:'#ffffff');
-   paper.restore();
-  }
-   snowflake(94,paperH*.465,13);snowflake(656,paperH*.465,13);
+    snowprint(paper,94,paperH*.465,13);snowprint(paper,656,paperH*.465,13);
    // Paired needles follow one continuous, shallow catenary.
    paper.font=`14px ${face}`;
    for(let i=0;i<39;i++){
     const x=147+i*12,y=paperH*.888+14*Math.sin(i*Math.PI/38);
     stamp(paper,x,y,'_','#587f7d');
-    stamp(paper,x,y-7,i<19?'\\':'/','#89b9a6');
+     stamp(paper,x,y-7,i<19?'\\':'/','#477762');
     stamp(paper,x,y+5,i<19?'/':'\\','#608f88');
-    if(i%9===1){stamp(paper,x,y+16,'|','#a69b77');stamp(paper,x,y+27,'o','#ecdbb1')}
+     if(i%9===1){stamp(paper,x,y+16,'|','#a69b77');stamp(paper,x,y+27,'o','#93733c')}
    }
-   stamp(paper,375,paperH*.888-7,'*','#fff0c8');
+    stamp(paper,375,paperH*.888-7,'*','#93733c');
 }
 function page(y,t){
   show(paper,30,y);
@@ -502,7 +523,7 @@ function wishTiles(wishIndex){
  const spacing=p.measureText('0').width,tiles=[];
  lines.forEach((line,row)=>[...line].forEach((ch,col)=>{
   const x=375+(col-(line.length-1)/2)*spacing,y=paperH*(.14+(row-1.5)*.073);
-  stamp(p,x,y,ch,silver);
+   stamp(p,x,y,ch,paperInk);
   if(ch.trim())tiles.push({x:x-spacing/2,y:y-font*.75,w:spacing,h:font*1.5,seed:noise(row*137+col*353),row});
  }));
  return {p,tiles,font};
@@ -1180,7 +1201,10 @@ function emerge(t){
    ctx.rotate((f.rand-.5)*tear*.44+fall*(3+f.rand*3));
    ctx.scale(s,s*(1-.16*Math.sin(Math.PI*u)));
    ctx.globalAlpha=1-step(.79,.98,u);
-   show(f.p,-f.p.w/2,-f.p.h/2);ctx.restore();
+    show(f.p,-f.p.w/2,-f.p.h/2);
+    const cooling=step(.12,.83,u);
+    if(cooling>0){ctx.globalAlpha*=cooling;show(f.tint,-f.p.w/2,-f.p.h/2)}
+    ctx.restore();
   }
  }
  function changeRose(){
