@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ANAY910TSpDJ+zpH05+M8Su5+zAXdMzNTajyJiOlYTc='; script-src-attr 'none'; style-src 'sha256-nfNo1hAsflf03G50QNTpBGzqHIQ8QcVEwyv3Bt8GNqs='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-tn+LAb5nOoX9ymuSE1A64bvISOCC5wSK9Ya33Rg5suI='; script-src-attr 'none'; style-src 'sha256-4gcCLL8fhqtGBdtSPlnAsKLi94tpLbvGwrWVxD0n6mA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -54,7 +54,7 @@ canvas{display:block;width:100%;height:100%}
 #trail{position:fixed;inset:0;z-index:3;pointer-events:none}
 .living-mark{display:inline-block}
 #scene-action{position:absolute;inset:0;outline:none}
-#three-stage{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#three-stage{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:linear-gradient(to bottom,#000 calc(100% - 166px),transparent calc(100% - 78px))}
 #three-stage.active{pointer-events:auto;touch-action:none}
 #three-stage canvas{touch-action:none}
 #tree-controls{z-index:1}
@@ -65,6 +65,7 @@ canvas{display:block;width:100%;height:100%}
 main.inspecting{cursor:grab}
 main.inspecting:active{cursor:grabbing}
 @media(max-height:420px){#tree-controls{left:auto;right:10px;width:160px;bottom:12px}#tree-controls p{font-size:10px}}
+@media(max-height:420px){#three-stage{mask-image:linear-gradient(to right,#000 calc(100% - 200px),transparent calc(100% - 142px))}}
 #wish-controls{position:absolute;left:0;width:100%;display:flex;justify-content:center;cursor:default}
 #another-wish{min-height:44px;padding:8px 14px;border:0;border-radius:0;background:transparent;color:#fff0ac;font:13px/1.5 var(--face);cursor:pointer;touch-action:manipulation}
 #another-wish:hover{color:#fff9df;text-shadow:0 0 8px #e5ca8e80}
@@ -860,19 +861,23 @@ function prepareStream(){
 // Projection, luminance and fixed depth buckets are updated in O(n) each frame.
 // Only the artwork has an adaptive detail budget; letters keep their own DPR.
 
- const treeTiming={assemblyEnd:4300,turnEnd:11500,end:14500,omega:tau/3600};
+ const treeTiming={assemblyEnd:6900,turnEnd:14100,end:17100,omega:tau/3600};
  const treeControls=$('#tree-controls'),treeContinue=$('#tree-continue');
  const treeView={offset:0,velocity:0,raf:null,last:0};
 function prepareTreeArt(){
  const began=performance.now();
  atlas=layer(180,90,1);atlas.font=`normal 17px ${face}`;
   for(let row=0;row<3;row++)for(let i=0;i<6;i++)stamp(atlas,15+30*i,15+30*row,'+*.:=%'[i],['#ffdda1','#d4a762','#fff7dc'][row]);
-  prepareThree();
- }
-let threeArt=null,threeFailed=false,threeRAF=null,threeUntil=0,threeParticles=null;
+  }
+ let threeArt=null,threeFailed=false,threeRAF=null,threeUntil=0,threeParticles=null,threeQueued=false;
 const threeStage=$('#three-stage');
+function queueThree(){
+ if(threeQueued||threeArt||threeFailed)return;threeQueued=true;
+ idleTask(()=>{threeQueued=false;if(phase!=='gate')prepareThree()});
+}
 function prepareThree(){
- if(threeArt||threeFailed||!window.PostcardTree)return;
+ if(threeArt||threeFailed)return;
+ if(!window.PostcardTree){threeFailed=true;return}
  try{threeArt=PostcardTree.create({container:threeStage,reduced:motion.matches,onInteract(){if(phase==='folding'&&!treeContinued)inspectTree();wakeThree()},onChange(){wakeThree()},onLost(){threeFailed=true;threeArt?.setActive(false);threeStage.hidden=true;renderTreeView()}});window.postcard3D=threeArt}
  catch(error){threeFailed=true;threeStage.hidden=true;console.info('3D unavailable; static illustrated tree',error.message)}
 }
@@ -888,18 +893,22 @@ function tickThree(now){
  if(!motion.matches||now<threeUntil)threeRAF=requestAnimationFrame(tickThree);
 }
 function fallbackTree(){
- const s=Math.min(width*.64,height*.54),cx=width/2,bottom=height*.78;
- ctx.fillStyle='#b5c9d7';ctx.beginPath();ctx.ellipse(cx,bottom+s*.04,s*.65,s*.12,0,0,tau);ctx.fill();
+ const landscape=height<=420,usableWidth=width-(landscape?190:0),s=Math.min(usableWidth*.64,height*.54),cx=usableWidth/2,bottom=Math.min(height*.78,height-(landscape?38:156));
+ for(let i=0;i<9;i++){const x=cx+(i-4)*s*.28,y=bottom-s*.19-noise(i*59)*s*.10,h=s*(.24+noise(i*71)*.15);ctx.fillStyle='#24484c';ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-h*.31,y);ctx.lineTo(x+h*.31,y);ctx.closePath();ctx.fill();ctx.fillStyle='#73949f';ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-h*.23,y-h*.23);ctx.lineTo(x+h*.23,y-h*.23);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#8da9bc';ctx.beginPath();ctx.ellipse(cx,bottom+s*.02,s*1.18,s*.18,0,0,tau);ctx.fill();
+ ctx.fillStyle='#bfd2df';ctx.beginPath();ctx.ellipse(cx,bottom+s*.04,s*.82,s*.11,-.02,0,tau);ctx.fill();
+ for(const sign of[-1,1]){const x=cx+sign*s*.72,y=bottom-s*.04;const glow=ctx.createRadialGradient(x,y,1,x,y,s*.15);glow.addColorStop(0,'rgba(255,198,107,.45)');glow.addColorStop(1,'rgba(255,198,107,0)');ctx.fillStyle=glow;ctx.fillRect(x-s*.15,y-s*.15,s*.3,s*.3);ctx.fillStyle='#253940';ctx.fillRect(x-6,y-21,12,22);ctx.fillStyle='#ffd391';ctx.fillRect(x-3,y-17,6,14)}
+ for(let i=0;i<4;i++){const x=cx+(i-1.5)*s*.25,y=bottom+4,w=s*(.13+i%2*.025),h=s*(.12+(i%3)*.025);ctx.fillStyle=['#92364a','#315563','#ae965f','#84384b'][i];ctx.fillRect(x-w/2,y-h,w,h);ctx.fillStyle='#e9d6aa';ctx.fillRect(x-2,y-h,4,h);ctx.fillRect(x-w/2,y-h*.7,w,3)}
  ctx.fillStyle='#795039';ctx.fillRect(cx-s*.035,bottom-s*.3,s*.07,s*.3);
  for(let tier=0;tier<19;tier++){const t=tier/19,y=bottom-s*(1-t),r=s*(.08+t*.43);for(let n=0;n<100;n++){const a=noise(tier*391+n)*tau,rr=Math.sqrt(noise(tier*777+n*9))*r,x=cx+Math.cos(a)*rr,yy=y+Math.sin(a)*r*.28;ctx.strokeStyle=['#123e31','#1a5f42','#2d7850','#438a5a'][n%4];ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+(noise(n*31)-.5)*s*.13,yy+s*.045);ctx.stroke()}}
  for(let i=0;i<60;i++){const t=i/60,a=i*2.4,r=s*(.07+t*.39),x=cx+Math.cos(a)*r,y=bottom-s*(1-t)+Math.sin(a)*r*.2;ctx.fillStyle=i%3?'#f0c570':'#bb374e';ctx.beginPath();ctx.arc(x,y,i%3?2.3:4,0,tau);ctx.fill()}
  ctx.fillStyle='#ffde93';ctx.font=`${s*.16}px serif`;ctx.textAlign='center';ctx.fillText('★',cx,bottom-s*1.03);
- ctx.fillStyle='#bdd0d7';ctx.font='11px monospace';ctx.fillText('Статичная сцена · 3D недоступно',cx,height*.88);
+ ctx.fillStyle='#bdd0d7';ctx.font='11px monospace';ctx.fillText('Статичная сцена · 3D недоступно',cx,bottom+s*.23);
 }
 function renderThree(ms){
  prepareThree();hint.style.opacity=0;
  const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
- if(threeArt&&!threeFailed){threeStage.hidden=false;threeStage.classList.toggle('active',ms>=4300&&morph===0);threeArt.setActive(true);threeArt.render(ms,morph)}
+ if(threeArt&&!threeFailed){threeStage.hidden=false;threeStage.classList.toggle('active',ms>=treeTiming.assemblyEnd&&morph===0);threeArt.setActive(true);threeArt.render(ms,morph)}
  else {ctx.save();ctx.globalAlpha=1-morph;fallbackTree();ctx.restore()}
  if(morph>0){
   if(!threeParticles)threeParticles=threeArt&&!threeFailed?threeArt.transitionPoints():Array.from({length:1200},(_,i)=>({x:width/2+(noise(i*19)-.5)*width*.5,y:height*.2+noise(i*31)*height*.6,color:'#77a777'}));
@@ -931,10 +940,10 @@ function treeAngle(ms){
 }
 function departingRose(ms){
  if(!streamSource||!stream)return;
- const handoff=step(0,130,ms),{size,cx,cy}=treePose(),top=cy-size*.53;
+ const handoff=step(0,240,ms),{size,cx,cy}=treePose(),top=cy-size*.53;
  ctx.save();
  for(let i=0;i<stream.length;i++){
-  const c=stream[i],u=step(c.delay*270,1120+c.rand*200,ms);
+  const c=stream[i],u=step(c.delay*340,1580+c.rand*260,ms);
   if(u>=1)continue;
   const ox=width/2+Math.cos(c.angle)*c.r,oy=height/2+Math.sin(c.angle)*c.r;
   const bend=Math.sin(u*Math.PI),x=mix(ox,cx+(c.rand-.5)*size*.24,u)+bend*Math.sin(c.rand*tau)*size*.13;
@@ -952,7 +961,7 @@ function fold(t){
   if(t>=1){hideThree();draw(0);return}
  clear();hint.style.opacity=0;
  const ms=t*durations.folding;
- if(ms<1420)departingRose(ms);
+ if(ms<1900)departingRose(ms);
  evergreen(ms);
 }
  function breakEnvelope(t){
@@ -1037,7 +1046,7 @@ function label(){
   action.setAttribute('aria-label',open?'Закрыть открытку и подготовить новое пожелание':'Открыть новогоднюю открытку');
  message.textContent=open?'С Новым годом!\n'+wishes[index].join('\n'):'';
 }
-const durations={blooming:4200,folding:14500,opening:1450,closing:780,unfolding:4200};
+const durations={blooming:4200,folding:17100,opening:1450,closing:780,unfolding:4200};
 let earlyTap=false,progress=0,lastFrame,phaseFrame=null;
 let treeContinued=false;
 function stopTreeMotion(){
@@ -1094,6 +1103,9 @@ function animate(now){
    phaseFrame=null;
    if(document.hidden||durations[phase]===undefined)return;
  const elapsed=Math.max(0,now-lastFrame);lastFrame=now;
+ // Keep the exact resting rose while HDRI, programs and the first shadow and
+ // postprocessing passes warm offscreen. No partially compiled first frame.
+ if(phase==='folding'&&!threeFailed&&(!threeArt||!threeArt.stats.ready)){flower();phaseFrame=requestAnimationFrame(animate);return}
   progress+=elapsed/durations[phase];
   const t=motion.matches?1:clamp(progress);
   if(phase==='folding'&&!treeContinued&&(motion.matches||progress*durations.folding>=treeTiming.turnEnd)){inspectTree();return}
@@ -1113,7 +1125,8 @@ function animate(now){
     if(phase==='folding'){stream=null;streamSource=null;hideThree()}
   phase=phase==='opening'?'open':phase==='folding'?'closed':'rose';
   sceneBackground(phase==='rose'?1:0);
-  label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
+   label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
+   if(phase==='rose')queueThree();
   if(phase==='rose')intro=null;
    if(phase==='rose'&&!earlyTap&&!motion.matches){
    // Prepare once in an idle resting pose, not on the next interaction frame.
@@ -1123,7 +1136,7 @@ function animate(now){
 }
 function begin(name){
   stopTreeMotion();treeControls.hidden=true;main.classList.remove('inspecting');
-   if(name==='folding'){treeContinued=false;treeView.offset=0;prepareThree();threeArt?.reset()}
+   if(name==='folding'){treeContinued=false;treeView.offset=0;queueThree();threeArt?.reset()}
    if(name!=='folding')hideThree();
   if(wishSwap)finishWishSwap();
   if(wishControls.contains(document.activeElement))action.focus({preventScroll:true});
