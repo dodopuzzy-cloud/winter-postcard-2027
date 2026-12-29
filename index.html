@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UU9OOhP3eLtYrVzDMiksgUR5+H4Zr8mSfnZoFRLVZL4='; script-src-attr 'none'; style-src 'sha256-hyHODe6sYOa44jbVLAg/OK/XP3MRyb4El0HaKfD7XCA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
-<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ins36TVEhywREZOUuRNFxoD4YUy5cGQdkD53xpxa8ME='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#040b24">
 <meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#040b24">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23040b24'/%3E%3Ctext x='16' y='26' text-anchor='middle' font-family='monospace' font-size='32' fill='%23fff0ac'%3E*%3C/text%3E%3C/svg%3E">
 <title>С Новым годом!</title>
 <style>
@@ -38,9 +38,7 @@ body.waiting,body.festive{background:#040b24}
 #gate-hint{font-size:12px;line-height:1.6;color:#86f6de;margin:2px auto 0;max-width:38ch;min-height:3.2em}
 #gate-status:empty,#gate-hint:empty{display:none}
 .gate-bottom{margin-top:24px;color:#80b5ac;font-size:11px}
-#gate.unlocking{pointer-events:none;animation:unwrap .28s ease-out forwards}
-#gate.unlocking .gate-inner{animation:quiet .22s ease-out forwards}
-#gate.unlocking :is(h1,.gate-kicker,.gate-invite,.riddle,form,.gate-bottom){animation:quiet .16s ease-out forwards}
+#gate.unlocking{pointer-events:none;animation:unwrap .28s cubic-bezier(.45,0,.55,1) forwards}
 @keyframes unwrap{to{opacity:0}}
 @keyframes quiet{to{opacity:0}}
 @media(max-height:650px){#gate{padding:16px}.gate-top{font-size:10px;line-height:1.1}.gate-kicker{margin:10px 0 8px}.gate-invite{margin-bottom:12px}.riddle{line-height:1.65;margin-bottom:12px}.gate-bottom{margin-top:8px;font-size:10px}#gate.assisting .gate-top,#gate.assisting .gate-bottom{display:none}}
@@ -551,7 +549,7 @@ function drawWishTiles(cache,y,v,arriving,steady=false,reveal=1){
   const stretch=height<500?Math.max(1,12/(cache.font*sy)):1;
   for(const tile of cache.tiles){
    const delay=tile.seed*.07;
-    const u=arriving?step(.48+delay,.92+delay,v):step(delay,.43+delay,v);
+     const u=arriving?step(.36+delay,.92+delay,v):step(delay,.58+delay,v);
    const drift=steady?0:arriving?1-u:u,alpha=steady?1:arriving?u:1-u;
    if(alpha<=0)continue;
    const angle=tile.seed*tau+drift*1.8;
@@ -729,7 +727,8 @@ function title(t){
   clear();hint.style.opacity=0;
   if(t<=.18){show(intro.source,0,0);return}
   const {source,target,particles,sparks,size}=intro;
-  if(t>=.96){show(target,0,0)}
+   const settled=step(.90,.98,t);
+   if(t>=.98){show(target,0,0)}
   else for(const p of particles){
    const delay=p.rand*.055,u=t-delay;
    const disperse=step(.18,.49,u),gather=step(.44,.90,u);
@@ -738,22 +737,23 @@ function title(t){
     let y=mix(mix(p.s.y,p.my,disperse),p.d.y,gather)+Math.cos(p.rand*tau)*bend*20;
    const leaving=1-step(.19,.38,u),arriving=step(.58,.90,u);
    if(leaving>0){
-    ctx.globalAlpha=leaving;
+     ctx.globalAlpha=leaving*(1-settled);
     ctx.drawImage(source.canvas,p.s.x*dpr,p.s.y*dpr,p.s.w*dpr,p.s.h*dpr,x,y,p.s.w,p.s.h);
    }
    const light=step(.19,.30,u)*(1-step(.68,.90,u));
    if(light>0){
-    ctx.globalAlpha=light*(.75+.25*Math.sin(p.rand*30+t*16)**2);
+     ctx.globalAlpha=light*(1-settled)*(.75+.25*Math.sin(p.rand*30+t*16)**2);
     const extent=Math.max(7,Math.min(12,size*1.65));
     ctx.drawImage(sparks.canvas,p.glyph*32,p.color*32,32,32,x+(size-extent)/2,y+(size-extent)/2,extent,extent);
    }
    if(arriving>0){
-    ctx.globalAlpha=arriving;
+     ctx.globalAlpha=arriving*(1-settled);
     ctx.drawImage(target.canvas,p.d.x*dpr,p.d.y*dpr,p.d.w*dpr,p.d.h*dpr,x,y,p.d.w,p.d.h);
    }
   }
-  ctx.globalAlpha=1;
-  const {tx,tw,hy,small}=layout;
+   if(settled>0&&t<.98){ctx.globalAlpha=settled;show(target,0,0)}
+   ctx.globalAlpha=1;
+   const {tx,tw,hy,small}=layout;
   hint.style.cssText=`left:${tx}px;top:${hy}px;width:${tw}px;font-size:${small}px;opacity:${step(.91,1,t)}`;
  }
 // Geometry is decided by the two resting poses, never by the moving page.
@@ -794,7 +794,7 @@ function draw(t){
 }
 // Store the visible cell of each overlapping petal, not a new particle per layer.
 // The first whirl frame therefore starts at the actual letter/flower positions.
-let stream,streamTints,streamKey,photonRing,atlas,gas;
+let stream,streamTints,streamKey,streamSource,photonRing,atlas,gas;
 const spriteCache=[];
 // Only the soft gas uses a capped intermediate density. The critical curve,
 // shadow, source scene and envelope retain the main canvas pixel ratio.
@@ -852,7 +852,9 @@ function prepareStream(defer=false){
     stamp(note,small*(i+.5),small,ch,'#bfb9aa');
   add(note,small*2*i,0,small*2,small*4,tx+tw/2+(i-(prompt.length-1)/2)*spacing,hy+small*.6,small,small*2);
   });
-  const job=tintPreparation={key,steps:streamTintSteps()};
+   // Preserve the exact resting pixels across the raster-grid handoff.
+   flower();streamSource=layer(width,height,dpr);streamSource.drawImage(scene,0,0,width,height);
+   const job=tintPreparation={key,steps:streamTintSteps()};
   if(!defer){finishStreamTints();return}
   function advance(){
    if(tintPreparation!==job||document.hidden)return;
@@ -920,7 +922,7 @@ function whirl(t,returning){
   for(let k=0;k<cache.count;k++){const j=touched[k];buffer[j]=0;pixels[j]=0}
   let count=0;
  for(const c of stream){
-  const u=clamp((t-c.delay*.72)/(.705-c.delay*.16));
+   const u=smooth((t-c.delay*.72)/(.705-c.delay*.16));
   if(u>=1)continue;
   const spin=u*u*((returning?-7.2:9.8)+(returning?-3:4)/(1+c.r/radius)+.15*c.rand);
   const a=c.angle+spin,r=mix(c.r,radius*.64,u**1.48);
@@ -1196,7 +1198,12 @@ function emerge(t){
  if(t>=1){draw(0);return}
  clear();hint.style.opacity=0;
   const sweep=.305,exit=.75,time=t*durations.folding/1000;
-  if(t<sweep)whirl(t/sweep,false);
+   if(t<sweep){
+    const handoff=step(0,.065,t/sweep);
+    ctx.globalAlpha=handoff;whirl(t/sweep,false);
+    if(handoff<1){ctx.globalAlpha=1-handoff;show(streamSource,0,0)}
+    ctx.globalAlpha=1;
+   }
   const a=step(.025,sweep,t)*(1-step(exit+.025,.972,t));
   if(a>0)hole(time,a,step(.12,.86,t),false);
   if(t>exit)emerge((t-exit)/(1-exit));
@@ -1276,7 +1283,7 @@ function animate(now){
   phaseFrame=null;
   if(document.hidden)return;
  const elapsed=Math.max(0,now-lastFrame);lastFrame=now;
- progress+=elapsed*(earlyTap?5:1)/durations[phase];
+  progress+=elapsed/durations[phase];
   const t=motion.matches?1:clamp(progress);
   const warmth=phase==='folding'?1-step(0,.32,t):phase==='unfolding'?step(.7,1,t):phase==='blooming'?1:0;
   sceneBackground(warmth);
@@ -1291,7 +1298,7 @@ function animate(now){
   pendingIndex=takeWish();begin('unfolding');return;
  }
   if(phase==='unfolding')changeRose();
-   if(phase==='folding'){stream=null;streamTints=null;tintPreparation=null}
+    if(phase==='folding'){stream=null;streamTints=null;streamSource=null;tintPreparation=null}
   phase=phase==='opening'?'open':phase==='folding'?'closed':'rose';
   sceneBackground(phase==='rose'?1:0);
   label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
@@ -1418,7 +1425,7 @@ gate.querySelector('form').addEventListener('submit',e=>{
   answer.focus();return;
  }
  unlocked=true;gateStatus.textContent='Да, снежинка! Пусть это маленькое чудо будет твоим.';
- gate.inert=true;gate.setAttribute('aria-hidden','true');gate.classList.add('unlocking');
+  gate.inert=true;gate.setAttribute('aria-hidden','true');
  document.body.classList.replace('waiting','festive');
  main.inert=false;main.removeAttribute('aria-hidden');
   action.setAttribute('aria-label','Подарок открывается. Нажми, чтобы продолжить');
@@ -1427,7 +1434,7 @@ gate.querySelector('form').addEventListener('submit',e=>{
  if(!atlas)cosmos();
  phase='blooming';sceneBackground(1);
  if(!motion.matches)prepareIntroduction();
- label();begin('blooming');
+  gate.classList.add('unlocking');label();begin('blooming');
  if(motion.matches)gate.hidden=true;
  else setTimeout(()=>{gate.hidden=true},280);
 });
