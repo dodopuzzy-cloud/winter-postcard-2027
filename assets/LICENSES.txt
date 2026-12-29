@@ -1,0 +1,28 @@
+THREE.JS r182 — Copyright © 2010-2025 three.js authors — The MIT License.
+https://github.com/mrdoob/three.js/blob/r182/LICENSE
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+studio.hdr: Christmas Photo Studio 01, Sergej Majboroda / Poly Haven,
+CC0 1.0 Public Domain.
+Source: https://polyhaven.com/a/christmas_photo_studio_01
+Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/christmas_photo_studio_01_1k.hdr
+License: https://polyhaven.com/license / https://creativecommons.org/publicdomain/zero/1.0/
+The environment is included locally, not requested from Poly Haven at runtime.
+
+Tree geometry, procedural bark, wrapping paper, snow, ribbons and scene code:
+original procedural work for this postcard. No audio or music included.

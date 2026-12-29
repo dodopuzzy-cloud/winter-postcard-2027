@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-twiZyhTlrdvv9wOvIrrgIeiaKNGFNh45Fcedg8hFdbg='; script-src-attr 'none'; style-src 'sha256-3ddeaRcyMSUb5tnkpHStoEGWzH86onkuUfCkapACE/w='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-ANAY910TSpDJ+zpH05+M8Su5+zAXdMzNTajyJiOlYTc='; script-src-attr 'none'; style-src 'sha256-nfNo1hAsflf03G50QNTpBGzqHIQ8QcVEwyv3Bt8GNqs='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -54,8 +54,13 @@ canvas{display:block;width:100%;height:100%}
 #trail{position:fixed;inset:0;z-index:3;pointer-events:none}
 .living-mark{display:inline-block}
 #scene-action{position:absolute;inset:0;outline:none}
+#three-stage{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#three-stage.active{pointer-events:auto;touch-action:none}
+#three-stage canvas{touch-action:none}
+#tree-controls{z-index:1}
 #tree-controls{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:0;width:100%;text-align:center;cursor:default;color:#b8cfc8;font:11px/1.6 var(--face);pointer-events:none}
-#tree-controls p{margin:0 0 3px}
+#tree-controls p{display:table;margin:0 auto 5px;padding:4px 7px;background:#040b24e8;border-radius:4px}
+@media(max-width:360px){#tree-controls p{font-size:10px}}
 #tree-continue{pointer-events:auto;min-height:44px;padding:8px 20px;border:1px solid #8e805855;background:#060e1dde;color:#ffe1a3;font:13px/1.5 var(--face);touch-action:manipulation}
 main.inspecting{cursor:grab}
 main.inspecting:active{cursor:grabbing}
@@ -115,12 +120,14 @@ small{position:absolute;width:100%;text-align:center;font:normal 12px/1.6 monosp
 <main inert aria-hidden="true">
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="scene-action" role="button" tabindex="0" aria-label="Превратить розу в конверт"></div>
+  <div id="three-stage" hidden></div>
   <div id="wish-controls" hidden><button id="another-wish" type="button">[ Ещё пожелание ]</button></div>
-  <div id="tree-controls" hidden><p id="tree-instructions">Проведи, чтобы повернуть<br>или нажми ← →</p><button id="tree-continue" type="button">[ К письму ]</button></div>
+   <div id="tree-controls" hidden><p id="tree-instructions">Проведи — вращение · pinch / колесо — масштаб<br>← → — повернуть · Enter — к письму</p><button id="tree-continue" type="button">[ К письму ]</button></div>
  <small aria-hidden="true"></small>
 </main>
 <div id="message" aria-live="polite" aria-atomic="true"></div>
 <canvas id="trail" aria-hidden="true"></canvas>
+<script src="assets/tree-scene.js" defer></script>
 <script>
 const $=s=>document.querySelector(s),motion=matchMedia('(prefers-reduced-motion: reduce)');
 const face='"DejaVu Sans Mono","Liberation Mono","Courier New",monospace';
@@ -852,265 +859,62 @@ function prepareStream(){
 // A point is a real position in the evergreen, not a pixel in a rotating plane.
 // Projection, luminance and fixed depth buckets are updated in O(n) each frame.
 // Only the artwork has an adaptive detail budget; letters keep their own DPR.
-let treeArt=null;
+
  const treeTiming={assemblyEnd:4300,turnEnd:11500,end:14500,omega:tau/3600};
  const treeControls=$('#tree-controls'),treeContinue=$('#tree-continue');
  const treeView={offset:0,velocity:0,raf:null,last:0};
 function prepareTreeArt(){
  const began=performance.now();
  atlas=layer(180,90,1);atlas.font=`normal 17px ${face}`;
- for(let row=0;row<3;row++)for(let i=0;i<6;i++)stamp(atlas,15+30*i,15+30*row,'+*.:=%'[i],['#ffdda1','#d4a762','#fff7dc'][row]);
- const marks='/\\|x+*:.o#-=<>^~',cell=24,levels=6,depths=5;
- const glyphAtlas=layer(marks.length*cell,4*depths*levels*cell,1);
- glyphAtlas.font=`bold 17px ${face}`;
-  const colors=[[42,133,92],[255,211,119],[221,47,67],[189,219,231]];
- for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
-  const gain=kind===0?.40+depth*.15:.43+depth*.142;
-  const rgb=colors[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1))));
-  const row=(kind*depths+depth)*levels+heat;
-  for(let ch=0;ch<marks.length;ch++){
-   glyphAtlas.shadowColor=`rgba(${rgb},.35)`;
-   glyphAtlas.shadowBlur=kind!==0&&'*+o'.includes(marks[ch])?1.8:0;
-   stamp(glyphAtlas,ch*cell+cell/2,row*cell+cell/2,marks[ch],`rgb(${rgb})`);
-  }
-  glyphAtlas.shadowBlur=0;
+  for(let row=0;row<3;row++)for(let i=0;i<6;i++)stamp(atlas,15+30*i,15+30*row,'+*.:=%'[i],['#ffdda1','#d4a762','#fff7dc'][row]);
+  prepareThree();
  }
- const points=[];
- const add=(x,h,z,kind,ch,size=1)=>points.push([x,h-.5,z,kind,marks.indexOf(ch),size]);
- const detail=innerWidth<600?.82:1;
-  const boughs=[];
-  // Each rachis bears paired, swept side shoots. Their needles droop below
-  // the woody axis; the upturned terminal tips break the silhouette.
-  for(let tier=0;tier<23;tier++){
-   const base=.045+tier*.041,branches=Math.round((7+tier*.50)*detail),ring=[];
-   for(let branch=0;branch<branches;branch++){
-    const seed=tier*1301+branch*97,a=branch*tau/branches+tier*2.399963+(noise(seed+7)-.5)*.16;
-    const length=(.012+.248*base)*(.87+.13*noise(seed));
-    const point=(f,side=0,s=0)=>{
-     const radial=length*f-side*s*.010;
-     const tangent=side*length*.30*s*(1-.48*f);
-     return [Math.sin(a)*radial+Math.cos(a)*tangent,base-.024+.042*f*f-.014*f**6+.022*s+(noise(seed+1)-.5)*.015*f,Math.cos(a)*radial-Math.sin(a)*tangent];
-    };
-    const tip=point(.96);ring.push({a,tip,point});
-    for(let j=1;j<=7;j++){
-     const f=j/7;
-     add(...point(f),0,j%2?'/':'\\',.75);
-     for(const side of [-1,1])for(let shoot=1;shoot<=2;shoot++){
-      const s=shoot/2,p=point(f,side,s);
-      add(...p,0,side<0?'/':'\\',.84+.18*noise(seed+j));
-      if(shoot<2)add(p[0]+Math.sin(a+side*.8)*length*.055,p[1]+.009,p[2]+Math.cos(a+side*.8)*length*.055,0,side<0?'\\':'/',.72);
-     }
-    }
-    // Small lamps really sit on the branch tips, not on a larger cone.
-    if((branch+tier)%2===0)add(...point(.91),1,(branch+tier)%7?'+':'*',.66);
-    if(tier>2)add(...point(.69,(branch+tier)%2?1:-1,.85),1,'.',.72);
-   }
-   boughs.push(ring);
-   // Recessed, irregular core leaves dark gaps between the sprays.
-   for(let j=0;j<Math.round((18+tier*3)*detail);j++){
-    const seed=tier*1789+j*53,a=j*2.399963+tier,r=(.010+.187*base)*Math.sqrt(noise(seed));
-    add(Math.sin(a)*r,base+(noise(seed+17)-.5)*.046,Math.cos(a)*r,0,'x|/\\'[j%4],.87);
-   }
-  }
-  // Four broken, diagonal swags follow actual bough anchors. Short sagging
-  // spans stay inside the foliage envelope; no independent circular hoops.
-  for(let strand=0;strand<4;strand++){
-   let previous=null;
-   for(let tier=3;tier<23;tier++){
-    const ring=boughs[tier],wanted=strand*tau/4+tier*.31;
-    const anchor=ring.reduce((best,b)=>Math.cos(b.a-wanted)>Math.cos(best.a-wanted)?b:best).tip;
-    if(previous){
-     for(let j=0;j<8;j++){
-      const t=j/8,sag=Math.sin(t*Math.PI)*.009;
-      add(mix(previous[0],anchor[0],t)*.97,mix(previous[1],anchor[1],t)+sag,mix(previous[2],anchor[2],t)*.97,1,j%3?'.':'+',j%3?.55:.72);
-     }
-    }
-    previous=anchor;
-   }
-  }
- // Hanging ruby drops and open golden diamonds, built in tangent planes.
- for(let tier=0;tier<5;tier++){
-   const ring=boughs[5+tier*4],count=Math.min(4+tier,ring.length);
-   for(let ornament=0;ornament<count;ornament++){
-    const anchor=ring[Math.floor(ornament*ring.length/count)],a=anchor.a;
-    const r=Math.hypot(anchor.tip[0],anchor.tip[2])*.96,h=anchor.tip[1]+.022;
-   const gold=(ornament+tier)%3===0;
-   for(let j=0;j<20;j++){
-    const u=j/20,theta=u*tau,dx=.021*Math.sin(theta)*(.72+.28*(1-Math.cos(theta))/2);
-    const hh=h+.030-.034*Math.cos(theta);
-    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,1,j%5===0?'+':j%2?'/':'\\',1.08);
-   }
-   if(!gold)for(let j=0;j<15;j++){
-    const row=Math.floor(j/3),dx=(j%3-1)*.012*Math.sin((row+1)/6*Math.PI),hh=h+.006+row*.011;
-    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,2,j%3?'#':'+',1.05);
-   }
-   for(let j=0;j<3;j++)add(Math.sin(a)*r,h-.023+j*.010,Math.cos(a)*r,1,'|',.8);
-   for(let j=0;j<7;j++){
-    const dx=(j/6-.5)*.044,hh=h-.029-.012*Math.sin(j/6*Math.PI);
-    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,1,j%2?'~':'+',.80);
-   }
-  }
- }
- // An elongated, icy finial: a faceted spire, not a flat star sticker.
- for(let j=0;j<78;j++){
-  const h=-.088+j/77*.15,a=j*2.399963,r=.020*Math.sin(j/77*Math.PI)**1.7;
-  add(Math.cos(a)*r,h,Math.sin(a)*r,3,j%7===0?'*':j%2?'|':'+',1.08);
- }
-  for(let j=0;j<17;j++)add(0,-.055+j/16*.12,0,1,'|',.85);
-  const worldStart=points.length;
-  // The snowy square and its objects belong to the world, not the turntable.
-  // All are sparse XYZ glyphs and share the same projection and depth buckets.
-  for(let j=0;j<480;j++){
-   const x=(noise(j*37)-.5)*.88,z=(noise(j*51+3)-.5)*.60;
-   if(Math.abs(x)<.18&&z<.12)continue;
-   add(x,1.028+noise(j*17)*.018,z,3,j%9?'.':'~',.56+noise(j)*.3);
-  }
-  const line=(p,q,kind,ch='-',spacing=.009,size=.8)=>{
-   const count=Math.max(2,Math.ceil(Math.hypot(...p.map((v,i)=>v-q[i]))/spacing));
-   for(let j=0;j<=count;j++)add(...p.map((v,i)=>mix(v,q[i],j/count)),kind,ch,size);
-  };
-  function parcel(x,z,w,h,kind){
-   const y=1.03,depth=w*.7;
-   for(let row=0;row<Math.ceil(h/.009);row++)for(let col=0;col<Math.ceil(w/.009);col++){
-    const xx=x-w/2+col*.009,yy=y-row*.009;
-    add(xx,yy,z,kind,col%4?'#':':',.72);
-   }
-   for(let j=0;j<5;j++)line([x-w/2,y-h+j*.002,z],[x-w/2,y-h+j*.002,z-depth],kind,'/',.008,.72);
-   line([x-w/2,y-h,z-depth],[x+w/2,y-h,z-depth],kind);
-   line([x+w/2,y-h,z-depth],[x+w/2,y,z-depth],kind,'|');
-   line([x,y,z+.003],[x,y-h,z+.003],1,'|',.007,.78);
-   line([x-w/2,y-h*.50,z+.004],[x+w/2,y-h*.50,z+.004],1,'-',.007,.78);
-   line([x,y-h,z],[x,y-h,z-depth],1,'/',.007,.78);
-   for(let j=0;j<20;j++){const a=j*tau/20;add(x+Math.sin(a)*w*.25,y-h-.012-Math.abs(Math.sin(a))*.012,z-depth*.45+Math.sin(2*a)*w*.12,1,j%2?'/':'\\',.77)}
-  }
-  parcel(-.275,.16,.105,.080,2);parcel(-.20,.22,.072,.057,3);parcel(.265,.10,.082,.103,2);
-  for(const x of [-.36,.36]){
-   const z=.015;
-   for(let j=0;j<8;j++)line([x-.025,1.02-j*.011,z],[x+.025,1.02-j*.011,z],j<2?3:1,j<2?'=':'.',.009,.68);
-   for(const side of [-1,1])line([x+side*.026,1.02,z+.004],[x+side*.026,.94,z+.004],1,'|',.009,.72);
-   line([x,.999,z+.006],[x,.958,z+.006],1,':',.007,.88);
-   add(x,.950,z+.007,1,'+',1.05);
-   line([x-.035,.937,z],[x,.916,z],3,'/',.008,.72);line([x,.916,z],[x+.035,.937,z],3,'\\',.008,.72);
-  }
-  // Open, widely spaced canopy strands terminate at tiny perimeter stakes.
-  for(let cable=0;cable<12;cable++){
-   const a=cable*tau/12+.13;
-   for(let j=0;j<47;j++){
-    const f=j/46,h=-.055+f*1.09,r=.415*f;
-    add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%4?'.':'+',j%4?.40:.56);
-   }
-   line([Math.sin(a)*.415,1.03,Math.cos(a)*.415],[Math.sin(a)*.415,.99,Math.cos(a)*.415],3,'|',.011,.60);
-  }
-  for(let j=0;j<48;j++){
-   const x=(noise(j*317)-.5)*.92,h=-.03+noise(j*59)*1.06,z=-.35+noise(j*81)*.55;
-   if(Math.abs(x)>.15+.22*h)add(x,h,z,3,j%11?'.':'+',.43);
-  }
- const n=points.length,model=new Float32Array(n*6),projected=new Float32Array(n*8);
- points.forEach((p,i)=>model.set(p,i*6));
- const mail=new Float32Array(n*4),order=Uint32Array.from({length:n},(_,i)=>i);
- for(let i=n-1;i>0;i--){const j=Math.floor(noise(i*347+7)*(i+1));[order[i],order[j]]=[order[j],order[i]]}
- // Variable column counts partition every source pixel exactly, even when n
- // is prime. No canvas readback or sampling of the envelope is needed here.
- const rows=Math.floor(Math.sqrt(n*533/810)),baseCols=Math.floor(n/rows),extra=n%rows;
- let k=0;
- for(let row=0;row<rows;row++){
-  const cols=baseCols+(row<extra?1:0);
-  for(let col=0;col<cols;col++)mail.set([col*810/cols,row*533/rows,810/cols,533/rows],order[k++]*4);
- }
-  treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,worldStart,
-   head:new Int32Array(48),next:new Int32Array(n),detail:1,slow:0,setupMs:performance.now()-began};
-  prepareTreeMasks(treeArt);
- }
-// Rasterize glyph coverage once. The dynamic tree uses premultiplied integer
-// source-over, not one Canvas drawImage command per particle. Text and the
-// final envelope retain their original, separately cached resolution.
-function prepareTreeMasks(a){
- const began=performance.now();
- const {marks,cell,levels,depths,glyphAtlas}=a,min=2,max=32,stride=34,cols=32;
- const count=marks.length*2*(max-min+1),sheet=layer(cols*stride,Math.ceil(count/cols)*stride,1,true);
- for(let style=0;style<2;style++)for(let ch=0;ch<marks.length;ch++)for(let size=min;size<=max;size++){
-  const id=((style*marks.length+ch)*(max-min+1)+size-min),x=id%cols*stride,y=Math.floor(id/cols)*stride;
-  sheet.drawImage(glyphAtlas.canvas,ch*cell,style*depths*levels*cell,cell,cell,x,y,size,size);
- }
- const data=sheet.getImageData(0,0,sheet.canvas.width,sheet.canvas.height).data,masks=[];
- for(let id=0;id<count;id++){
-  const size=id%(max-min+1)+min,x=id%cols*stride,y=Math.floor(id/cols)*stride,offsets=[],alpha=[];
-  for(let sy=0;sy<size;sy++)for(let sx=0;sx<size;sx++){
-   const value=data[((y+sy)*sheet.canvas.width+x+sx)*4+3];
-   if(value){offsets.push(sy*64+sx);alpha.push(value)}
-  }
-  masks.push({size,offsets:Uint16Array.from(offsets),alpha:Uint8Array.from(alpha)});
- }
- const colors=new Uint32Array(4*depths*levels*256),straight=new Uint8Array(65536);
-  const palette=[[42,133,92],[255,211,119],[221,47,67],[189,219,231]];
- for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
-  const gain=kind===0?.40+depth*.15:.43+depth*.142;
-  const rgb=palette[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1)))),row=(kind*depths+depth)*levels+heat;
-  for(let alpha=0;alpha<256;alpha++)colors[row*256+alpha]=(alpha<<24)|(Math.round(rgb[2]*alpha/255)<<16)|(Math.round(rgb[1]*alpha/255)<<8)|Math.round(rgb[0]*alpha/255);
- }
- for(let alpha=1;alpha<256;alpha++)for(let value=0;value<256;value++)straight[alpha*256+value]=Math.min(255,Math.round(value*255/alpha));
- a.masks=masks;a.colors=colors;a.straight=straight;a.maskMin=min;a.maskMax=max;
- a.setupMs+=performance.now()-began;
+let threeArt=null,threeFailed=false,threeRAF=null,threeUntil=0,threeParticles=null;
+const threeStage=$('#three-stage');
+function prepareThree(){
+ if(threeArt||threeFailed||!window.PostcardTree)return;
+ try{threeArt=PostcardTree.create({container:threeStage,reduced:motion.matches,onInteract(){if(phase==='folding'&&!treeContinued)inspectTree();wakeThree()},onChange(){wakeThree()},onLost(){threeFailed=true;threeArt?.setActive(false);threeStage.hidden=true;renderTreeView()}});window.postcard3D=threeArt}
+ catch(error){threeFailed=true;threeStage.hidden=true;console.info('3D unavailable; static illustrated tree',error.message)}
 }
-function prepareTreeRaster(a,scale){
- const ratio=dpr,w=scene.width,h=scene.height;
- if(a.raster?.w===w&&a.raster?.h===h&&a.raster?.scale===scale)return a.raster;
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
- const pen=canvas.getContext('2d'),image=pen.createImageData(w,h);
- const mailW=Math.ceil(810*scale*ratio),mailH=Math.ceil(533*scale*ratio),target=layer(mailW,mailH,1,true);
- target.drawImage(closedMail.canvas,0,0,mailW,mailH);
- const source=target.getImageData(0,0,mailW,mailH),mailPixels=new Uint32Array(source.data.buffer),tiles=new Int32Array(a.n*4);
- for(let i=0;i<mailPixels.length;i++){
-  const c=mailPixels[i],alpha=c>>>24;
-  mailPixels[i]=(alpha<<24)|(Math.round((c>>>16&255)*alpha/255)<<16)|(Math.round((c>>>8&255)*alpha/255)<<8)|Math.round((c&255)*alpha/255);
- }
- for(let i=0;i<a.n;i++){
-  const m=i*4,x=Math.round(a.mail[m]/810*mailW),y=Math.round(a.mail[m+1]/533*mailH);
-  tiles[m]=x;tiles[m+1]=y;tiles[m+2]=Math.round((a.mail[m]+a.mail[m+2])/810*mailW)-x;tiles[m+3]=Math.round((a.mail[m+1]+a.mail[m+3])/533*mailH)-y;
- }
- return a.raster={canvas,pen,image,pixels:new Uint32Array(image.data.buffer),touched:new Uint32Array(w*h),count:0,w,h,ratio,scale,mailPixels,mailW,tiles};
+function hideThree(){threeArt?.setActive(false);threeStage.hidden=true;threeStage.classList.remove('active');threeParticles=null;if(threeRAF!==null)cancelAnimationFrame(threeRAF);threeRAF=null}
+function wakeThree(){
+ if(phase!=='inspection'||document.hidden||threeFailed||!threeArt)return;
+ threeUntil=performance.now()+1500;
+ if(threeRAF===null)threeRAF=requestAnimationFrame(tickThree);
 }
-function treePixel(r,p,source){
- const alpha=source>>>24;if(!alpha)return;
- const dest=r.pixels[p];if(!dest)r.touched[r.count++]=p;
- const inv=256-alpha;
- const rb=(source&0xff00ff)+(((dest&0xff00ff)*inv>>>8)&0xff00ff);
- const g=(source&0xff00)+(((dest&0xff00)*inv>>>8)&0xff00);
- r.pixels[p]=((alpha+((dest>>>24)*inv>>>8))<<24)|(rb&0xff00ff)|(g&0xff00);
+function tickThree(now){
+ threeRAF=null;if(phase!=='inspection'||document.hidden||threeFailed)return;
+ threeArt.render(treeTiming.turnEnd);
+ if(!motion.matches||now<threeUntil)threeRAF=requestAnimationFrame(tickThree);
 }
-function treeGlyph(a,r,ch,kind,row,x,y,extent,opacity){
- const size=Math.max(a.maskMin,Math.min(a.maskMax,Math.round(extent*r.ratio)));
- const style=kind===0?0:1,mask=a.masks[(style*a.marks.length+ch)*(a.maskMax-a.maskMin+1)+size-a.maskMin];
- const ox=Math.round(x*r.ratio-size/2),oy=Math.round(y*r.ratio-size/2),base=oy*r.w+ox;
- const inside=ox>=0&&oy>=0&&ox+size<=r.w&&oy+size<=r.h,{offsets,alpha}=mask,colors=a.colors,lookup=row*256;
- for(let j=0;j<offsets.length;j++){
-  const coverage=Math.round(alpha[j]*opacity);if(!coverage)continue;
-  const q=offsets[j],dx=q&63,dy=q>>>6;
-  if(!inside&&(ox+dx<0||ox+dx>=r.w||oy+dy<0||oy+dy>=r.h))continue;
-  treePixel(r,base+dy*r.w+dx,colors[lookup+coverage]);
- }
+function fallbackTree(){
+ const s=Math.min(width*.64,height*.54),cx=width/2,bottom=height*.78;
+ ctx.fillStyle='#b5c9d7';ctx.beginPath();ctx.ellipse(cx,bottom+s*.04,s*.65,s*.12,0,0,tau);ctx.fill();
+ ctx.fillStyle='#795039';ctx.fillRect(cx-s*.035,bottom-s*.3,s*.07,s*.3);
+ for(let tier=0;tier<19;tier++){const t=tier/19,y=bottom-s*(1-t),r=s*(.08+t*.43);for(let n=0;n<100;n++){const a=noise(tier*391+n)*tau,rr=Math.sqrt(noise(tier*777+n*9))*r,x=cx+Math.cos(a)*rr,yy=y+Math.sin(a)*r*.28;ctx.strokeStyle=['#123e31','#1a5f42','#2d7850','#438a5a'][n%4];ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+(noise(n*31)-.5)*s*.13,yy+s*.045);ctx.stroke()}}
+ for(let i=0;i<60;i++){const t=i/60,a=i*2.4,r=s*(.07+t*.39),x=cx+Math.cos(a)*r,y=bottom-s*(1-t)+Math.sin(a)*r*.2;ctx.fillStyle=i%3?'#f0c570':'#bb374e';ctx.beginPath();ctx.arc(x,y,i%3?2.3:4,0,tau);ctx.fill()}
+ ctx.fillStyle='#ffde93';ctx.font=`${s*.16}px serif`;ctx.textAlign='center';ctx.fillText('★',cx,bottom-s*1.03);
+ ctx.fillStyle='#bdd0d7';ctx.font='11px monospace';ctx.fillText('Статичная сцена · 3D недоступно',cx,height*.88);
 }
-function treeMailTile(r,i,x,y,opacity){
- const m=i*4,sx=r.tiles[m],sy=r.tiles[m+1],w=r.tiles[m+2],h=r.tiles[m+3];
- const ox=Math.round(x*r.ratio-w/2),oy=Math.round(y*r.ratio-h/2),amount=Math.round(opacity*256);
- for(let dy=0;dy<h;dy++){
-  const py=oy+dy;if(py<0||py>=r.h)continue;
-  for(let dx=0;dx<w;dx++){
-   const px=ox+dx;if(px<0||px>=r.w)continue;
-   const c=r.mailPixels[(sy+dy)*r.mailW+sx+dx];
-   const rb=((c&0xff00ff)*amount>>>8)&0xff00ff,g=((c&0xff00)*amount>>>8)&0xff00,alpha=(c>>>24)*amount>>>8;
-   treePixel(r,py*r.w+px,(alpha<<24)|rb|g);
+function renderThree(ms){
+ prepareThree();hint.style.opacity=0;
+ const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
+ if(threeArt&&!threeFailed){threeStage.hidden=false;threeStage.classList.toggle('active',ms>=4300&&morph===0);threeArt.setActive(true);threeArt.render(ms,morph)}
+ else {ctx.save();ctx.globalAlpha=1-morph;fallbackTree();ctx.restore()}
+ if(morph>0){
+  if(!threeParticles)threeParticles=threeArt&&!threeFailed?threeArt.transitionPoints():Array.from({length:1200},(_,i)=>({x:width/2+(noise(i*19)-.5)*width*.5,y:height*.2+noise(i*31)*height*.6,color:'#77a777'}));
+  ctx.save();const {scale,top}=frame(0);ctx.restore();
+  const left=width/2-405*scale,cols=48,rows=30;
+  for(let i=0;i<threeParticles.length;i++){
+   const p=threeParticles[i],seed=noise(i*131),u=step(seed*.12,.98,morph),g=smooth(u),bend=Math.sin(u*Math.PI);
+   const ix=i%cols,iy=Math.floor(i/cols)%rows,sw=810/cols,sh=533/rows;
+   const tx=left+(ix+.5)*sw*scale,ty=top+(iy+.5)*sh*scale;
+   const x=mix(p.x,tx,g)+bend*Math.cos(seed*tau+u*3)*width*.10,y=mix(p.y,ty,g)+bend*Math.sin(seed*tau+u*3)*height*.1;
+   const tile=step(.48,.91,u);ctx.globalAlpha=step(0,.15,u)*(1-tile)*.85;ctx.fillStyle=p.color;ctx.fillRect(x-1.2,y-1.2,2.4,2.4);
+   if(tile>0){ctx.globalAlpha=tile;ctx.drawImage(closedMail.canvas,ix*sw*closedMail.canvas.width/810,iy*sh*closedMail.canvas.height/533,sw*closedMail.canvas.width/810,sh*closedMail.canvas.height/533,x-sw*scale/2,y-sh*scale/2,sw*scale+.4,sh*scale+.4)}
   }
+  ctx.globalAlpha=1;const exact=step(.91,1,morph);if(exact>0){ctx.save();ctx.globalAlpha=exact;frame(0);show(closedMail,0,0);ctx.restore()}
  }
-}
-function uploadTree(a,r){
- const {pixels,touched,count,w,h}=r,{straight}=a;
- for(let j=0;j<count;j++){
-  const p=touched[j],c=pixels[p],alpha=c>>>24,offset=alpha*256;
-  pixels[p]=(alpha<<24)|(straight[offset+(c>>>16&255)]<<16)|(straight[offset+(c>>>8&255)]<<8)|straight[offset+(c&255)];
- }
- r.pen.putImageData(r.image,0,0);
- ctx.drawImage(r.canvas,0,0,w/r.ratio,h/r.ratio);
 }
 function treePose(){
  const w=width-safeInsets.left-safeInsets.right,h=height-safeInsets.top-safeInsets.bottom;
@@ -1142,77 +946,10 @@ function departingRose(ms){
  if(handoff<1){ctx.globalAlpha=1-handoff;show(streamSource,0,0)}
  ctx.restore();
 }
-function evergreen(ms){
- const began=performance.now(),a=treeArt;if(!a)return;
- const {n,model,projected,mail,head,next,cell,levels,depths}=a,{size,cx,cy}=treePose();
-  const angle=treeAngle(Math.min(ms,treeTiming.turnEnd))+treeView.offset,cos=Math.cos(angle),sin=Math.sin(angle);
- const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
- ctx.save();const {scale,top}=frame(0);ctx.restore();hint.style.opacity=0;
-  const left=safeInsets.left+(width-safeInsets.left-safeInsets.right)/2-405*scale;
-  const raster=prepareTreeRaster(a,scale),{pixels,touched}=raster;
-  for(let j=0;j<raster.count;j++)pixels[touched[j]]=0;
-  raster.count=0;
- head.fill(-1);
- for(let i=0;i<n;i++){
-  const k=i*6,p=i*8,m=i*4,seed=noise(i*131+3),h=clamp(model[k+1]+.5);
-  const arriving=clamp((ms-700-h*2800-seed*150)/650);
-  if(arriving<=0)continue;
-  const settle=1-(1-arriving)**3;
-   const world=i>=a.worldStart;
-   const x=world?model[k]:model[k]*cos+model[k+2]*sin,z=world?model[k+2]:model[k+2]*cos-model[k]*sin;
-  const perspective=2.1/(2.1-z),px=cx+x*size*perspective,py=cy+(model[k+1]-.115*z)*size*perspective;
-  const spawnX=px+(seed-.5)*size*.58,spawnY=cy+(model[k+1]-.24)*size;
-  let screenX=mix(spawnX,px,settle),screenY=mix(spawnY,py,settle);
-  const u=step(seed*.14+h*.055,.99,morph),gather=smooth(u),bend=Math.sin(Math.PI*u);
-  const tx=left+(mail[m]+mail[m+2]/2)*scale,ty=top+(mail[m+1]+mail[m+3]/2)*scale;
-  const path=seed*tau+u*3.8;
-  screenX=mix(screenX,tx,gather)+bend*Math.cos(path)*size*(.11+.10*seed);
-  screenY=mix(screenY,ty,gather)+bend*Math.sin(path)*size*.10;
-  projected[p]=screenX;projected[p+1]=screenY;
-  projected[p+2]=Math.max(3.6,Math.min(8,size*.014))*model[k+5]*perspective*mix(.55,1,settle);
-  // Approximate the dense, tiered needle volume analytically. Far baubles
-  // and back canopy strings disappear behind the crown, rather than shining
-  // through a transparent wireframe; interior needles retain deep green fill.
-   const crown=(.009+.195*h)*(.94+.045*Math.sin(h*153));
-  const cover=1-step(.86,1.02,Math.abs(x)/crown),front=Math.sqrt(Math.max(0,crown*crown-x*x));
-   const occlusion=model[k+3]===3&&h<.08?1:1-cover*(1-step(-.025,.025,z-front))*(model[k+3]===0?.50:.96);
-  projected[p+3]=step(0,.18,arriving)*mix(occlusion,1,step(0,.22,u));
-  projected[p+4]=Math.max(0,Math.min(depths-1,Math.round((z/.40+1)*2)));
-  projected[p+5]=u;projected[p+6]=tx;projected[p+7]=ty;
-  const bucket=Math.max(0,Math.min(47,Math.floor((z*(1-gather)+.46)/.92*47)));
-  next[i]=head[bucket];head[bucket]=i;
- }
-  const projectionEnd=performance.now();
-  ctx.save();
- for(let b=0;b<48;b++)for(let i=head[b];i!==-1;i=next[i]){
-  const k=i*6,p=i*8,m=i*4,kind=model[k+3],u=projected[p+5];
-  // Art-only adaptation is bounded: structural tips, baubles and every cable
-  // survive; at most one third of the interior needles can be omitted.
-  const x=projected[p],y=projected[p+1],extent=projected[p+2];
-  const needleAlpha=a.detail<1&&kind===0&&i%3===0?step(0,.25,u):1;
-  const tile=step(.60,.94,u),heat=Math.round(step(.08,.70,u)*(levels-1));
-  const row=(kind*depths+projected[p+4])*levels+heat;
-  if(tile<1&&needleAlpha>0){
-    const opacity=projected[p+3]*(1-tile)*needleAlpha*(kind===1?.78+.22*Math.sin(ms*.002+i)**2:1);
-    treeGlyph(a,raster,model[k+4],kind,row,x,y,extent,opacity);
-  }
-  if(tile>0){
-    treeMailTile(raster,i,x,y,tile);
-  }
- }
-  const rasterEnd=performance.now();
-  uploadTree(a,raster);
-  ctx.restore();
- const exact=step(treeTiming.end-180,treeTiming.end-30,ms);
- if(exact>0){ctx.save();ctx.globalAlpha=exact;frame(0);show(closedMail,0,0);ctx.restore()}
- const cost=performance.now()-began;
- a.slow=cost>23?Math.min(40,a.slow+1):Math.max(0,a.slow-1);
- if(a.slow>=24)a.detail=2/3;
-  a.last={ms,angle,morph,frontier:clamp((ms-700)/2800),costMs:cost,projectionMs:projectionEnd-began,rasterMs:rasterEnd-projectionEnd,uploadMs:performance.now()-rasterEnd};
-}
+function evergreen(ms){renderThree(ms)}
 function fold(t){
  if(t<=0){flower();return}
- if(t>=1){draw(0);return}
+  if(t>=1){hideThree();draw(0);return}
  clear();hint.style.opacity=0;
  const ms=t*durations.folding;
  if(ms<1420)departingRose(ms);
@@ -1316,7 +1053,7 @@ function inspectTree(){
  touchField.target=touchField.power=0;waves.length=sparks.length=0;pen.clearRect(0,0,width,height);
  sceneBackground(0);label();renderTreeView();
 }
-function renderTreeView(){clear();evergreen(treeTiming.turnEnd)}
+function renderTreeView(){clear();evergreen(treeTiming.turnEnd);wakeThree()}
 function coastTree(now){
  treeView.raf=null;
  if(phase!=='inspection'||document.hidden)return;
@@ -1373,7 +1110,7 @@ function animate(now){
   pendingIndex=takeWish();begin('unfolding');return;
  }
   if(phase==='unfolding')changeRose();
-    if(phase==='folding'){stream=null;streamSource=null}
+    if(phase==='folding'){stream=null;streamSource=null;hideThree()}
   phase=phase==='opening'?'open':phase==='folding'?'closed':'rose';
   sceneBackground(phase==='rose'?1:0);
   label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
@@ -1386,7 +1123,8 @@ function animate(now){
 }
 function begin(name){
   stopTreeMotion();treeControls.hidden=true;main.classList.remove('inspecting');
-  if(name==='folding'){treeContinued=false;treeView.offset=0}
+   if(name==='folding'){treeContinued=false;treeView.offset=0;prepareThree();threeArt?.reset()}
+   if(name!=='folding')hideThree();
   if(wishSwap)finishWishSwap();
   if(wishControls.contains(document.activeElement))action.focus({preventScroll:true});
   wishControls.hidden=true;
@@ -1450,7 +1188,7 @@ action.addEventListener('contextmenu',e=>e.preventDefault());
 action.addEventListener('keydown',e=>{
  if(phase==='inspection'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
   e.preventDefault();stopTreeMotion();
-  if(e.key.startsWith('Arrow')){treeView.offset+=(e.key==='ArrowLeft'?-1:1)*.16;renderTreeView()}
+   if(e.key.startsWith('Arrow')){threeArt?.nudge(e.key==='ArrowLeft'?-.16:.16);renderTreeView()}
   else if(!e.repeat)continueTree();return;
  }
  if(!['Enter',' '].includes(e.key)||e.ctrlKey||e.altKey||e.metaKey)return;
@@ -1462,7 +1200,8 @@ function resize(){
    if(wishSwap)finishWishSwap();
   const rootStyle=getComputedStyle(document.documentElement);
   for(const side of ['top','right','bottom','left'])safeInsets[side]=parseFloat(rootStyle.getPropertyValue(`--safe-${side}`))||0;
- width=main.clientWidth;height=main.clientHeight;dpr=Math.min(2,devicePixelRatio);
+  width=main.clientWidth;height=main.clientHeight;dpr=Math.min(2,devicePixelRatio);
+  threeArt?.resize(width,height);
  scene.width=width*dpr;scene.height=height*dpr;
  ctx.textAlign='center';ctx.textBaseline='middle';
  const oldH=paperH,oldGrid=layout?.rw<470;
@@ -1750,6 +1489,7 @@ document.addEventListener('pointercancel',releaseField,{capture:true,passive:tru
 document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){resetField();wakeLiving()}});
 window.addEventListener('blur',()=>{resetField();wakeLiving()});
 document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(threeRAF!==null)cancelAnimationFrame(threeRAF);threeRAF=null}else if(phase==='inspection')wakeThree();
    if(document.hidden){rosePreparation++;if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
    else{lastFrame=performance.now();liveSurface.last=0;if(wishSwap){if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapLast=performance.now();swapFrame=requestAnimationFrame(tickWishSwap)}if(!['gate','rose','closed','open'].includes(phase)){if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=requestAnimationFrame(animate)}if(phase==='open'&&!motion.matches)prepareNextRose();if(phase==='rose'&&!streamSource&&!motion.matches)prepareStream(true);wakeLiving()}
 });
