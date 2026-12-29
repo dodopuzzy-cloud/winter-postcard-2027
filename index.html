@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ins36TVEhywREZOUuRNFxoD4YUy5cGQdkD53xpxa8ME='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OBOys6V9gYNpvoU07/tOQU8qrYRlrBXrW2XRDqeCYfg='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -462,7 +462,7 @@ function envelope(){
    points.forEach(([x,y],i)=>i?p.lineTo(x-left,y-top):p.moveTo(x-left,y-top));p.closePath();p.clip();
    p.drawImage(closedMail.canvas,-left,-top,810,533);p.restore();
     const tint=layer(w,h);tint.drawImage(p.canvas,0,0,w,h);
-    tint.globalCompositeOperation='source-atop';tint.fillStyle='#8065ae';tint.globalAlpha=.86;tint.fillRect(0,0,w,h);tint.globalAlpha=1;
+     tint.globalCompositeOperation='source-atop';tint.fillStyle='#e8ba64';tint.globalAlpha=.86;tint.fillRect(0,0,w,h);tint.globalAlpha=1;
     fragments.push({p,tint,x:left+w/2,y:top+h/2,id,rand:noise(id*331+29)});
   }
  }
@@ -793,23 +793,10 @@ function draw(t){
  const size=1-.25*release;ctx.scale(size,size);show(star,-95,-95);ctx.restore();
 }
 // Store the visible cell of each overlapping petal, not a new particle per layer.
-// The first whirl frame therefore starts at the actual letter/flower positions.
-let stream,streamTints,streamKey,streamSource,photonRing,atlas,gas;
-const spriteCache=[];
-// Only the soft gas uses a capped intermediate density. The critical curve,
-// shadow, source scene and envelope retain the main canvas pixel ratio.
-const gasResolution=Math.min(.8,Math.max(.65,Math.min(innerWidth/862,innerHeight/788)*Math.min(2,devicePixelRatio)));
-const gasLightLevels=48;
-const inverseAlpha=Float32Array.from({length:256},(_,i)=>i?255/i:0);
-const gasWidth=2*Math.ceil(952*gasResolution),gasHeight=2*Math.ceil(880*gasResolution);
-let gasImage,gasPixels,gasBuffer,gasTouched,gasCount=0;
-// Bound the fill-rate on small HiDPI screens without freezing any layer.
-const particleBudget=innerWidth<600||navigator.hardwareConcurrency<4?.78:1;
-const bands=[],infall=[];
-let tintPreparation=null;
-function prepareStream(defer=false){
+// The first departure frame starts at the actual letter/flower positions.
+let stream,streamKey,streamSource,atlas;
+function prepareStream(){
  const key=`${width}/${height}/${dpr}/${index}`;
- if(tintPreparation?.key===key){finishStreamTints();return}
  streamKey=key;
  const {rx,ry,rw,tx,ty,tw,fs,wy,hy,small}=layout;
  const cells=new Map(),dx=rw<470?10:8,dy=dx+2;
@@ -854,379 +841,226 @@ function prepareStream(defer=false){
   });
    // Preserve the exact resting pixels across the raster-grid handoff.
    flower();streamSource=layer(width,height,dpr);streamSource.drawImage(scene,0,0,width,height);
-   const job=tintPreparation={key,steps:streamTintSteps()};
-  if(!defer){finishStreamTints();return}
-  function advance(){
-   if(tintPreparation!==job||document.hidden)return;
-   if(job.steps.next().done)tintPreparation=null;else idleTask(advance);
+}
+// A point is a real position in the evergreen, not a pixel in a rotating plane.
+// Projection, luminance and fixed depth buckets are updated in O(n) each frame.
+// Only the artwork has an adaptive detail budget; letters keep their own DPR.
+let treeArt=null;
+const treeTiming={assemblyEnd:4300,turnEnd:11500,end:14500,omega:tau/3600};
+function prepareTreeArt(){
+ const began=performance.now();
+ atlas=layer(180,90,1);atlas.font=`normal 17px ${face}`;
+ for(let row=0;row<3;row++)for(let i=0;i<6;i++)stamp(atlas,15+30*i,15+30*row,'+*.:=%'[i],['#ffdda1','#d4a762','#fff7dc'][row]);
+ const marks='/\\|x+*:.o#-=<>^~',cell=24,levels=6,depths=5;
+ const glyphAtlas=layer(marks.length*cell,4*depths*levels*cell,1);
+ glyphAtlas.font=`bold 17px ${face}`;
+ const colors=[[26,138,99],[255,211,119],[246,75,98],[189,239,255]];
+ for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
+  const gain=kind===0?.40+depth*.15:.43+depth*.142;
+  const rgb=colors[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1))));
+  const row=(kind*depths+depth)*levels+heat;
+  for(let ch=0;ch<marks.length;ch++){
+   glyphAtlas.shadowColor=`rgba(${rgb},.35)`;
+   glyphAtlas.shadowBlur=kind!==0&&'*+o'.includes(marks[ch])?1.8:0;
+   stamp(glyphAtlas,ch*cell+cell/2,row*cell+cell/2,marks[ch],`rgb(${rgb})`);
   }
-  idleTask(advance);
-}
-function finishStreamTints(){
- if(!tintPreparation)return;
- const job=tintPreparation;while(!job.steps.next().done){}
- if(tintPreparation===job)tintPreparation=null;
-}
-function* streamTintSteps(){
- // Temperature variants share exact coverage. Rasterize these tiny cells in
- // one CPU upload, as with the gas, rather than thousands of canvas blits.
- const aw=1024,matte=[4,11,36],resolution=Math.min(width<600?1.5:.85,dpr);let x=2,y=2,rowH=0,total=0;
-  let completed=0;
-  for(const c of stream){
-   c.pw=Math.max(2,Math.ceil(c.w*resolution));c.ph=Math.max(2,Math.ceil(c.h*resolution));
-   if(x+c.pw+2>aw){x=2;y+=rowH+4;rowH=0}
-   c.ax=x;c.ay=y;c.offset=total;total+=c.pw*c.ph;x+=c.pw+4;rowH=Math.max(rowH,c.ph);
+  glyphAtlas.shadowBlur=0;
  }
- const ah=y+rowH+2,source=layer(aw,ah,1,true);
- for(const c of stream)source.drawImage(c.p,c.sx,c.sy,c.sw,c.sh,c.ax,c.ay,c.pw,c.ph);
- const image=source.getImageData(0,0,aw,ah),pixels=image.data;
- // Petal caches contain an opaque navy cell matte for resting-pose occlusion.
- // Remove that matte BEFORE tinting; otherwise its rectangles become dark seams.
- for(const c of stream){
-  if(!c.matte)continue;
-  for(let py=c.ay;py<c.ay+c.ph;py++)for(let px=c.ax;px<c.ax+c.pw;px++){
-   const k=(py*aw+px)*4,a=pixels[k+3]/255;
-   const coverage=Math.max(0,(pixels[k]-4)/251,(pixels[k+1]-11)/244,(pixels[k+2]-36)/219);
-   if(coverage<.018){pixels[k+3]=0;continue}
-    for(let j=0;j<3;j++)pixels[k+j]=Math.max(0,Math.min(255,matte[j]+(pixels[k+j]-matte[j])/coverage));
-   pixels[k+3]=Math.round(a*coverage*255);
+ const points=[];
+ const add=(x,h,z,kind,ch,size=1)=>points.push([x,h-.5,z,kind,marks.indexOf(ch),size]);
+ const detail=innerWidth<600?.82:1;
+ for(let tier=0;tier<19;tier++){
+  const branches=Math.round((10+tier*.8)*detail),base=.075+tier*.049;
+  for(let branch=0;branch<branches;branch++)for(let j=0;j<24;j++){
+   const seed=tier*1301+branch*97+j*13,shell=Math.floor(j/12);
+   const f=(j%6+.65)/6,side=j%12<6?-1:1;
+   const angle=branch*tau/branches+tier*2.399963+.075*side*(1-f)+shell*.22;
+   const radius=(.015+.252*base)*(.90+.10*noise(seed-j*13))*f*(shell?.83:1);
+   const h=base-.026*(1-f)+.023*f**3+shell*.021+(noise(seed)-.5)*.010;
+   add(Math.sin(angle)*radius,h,Math.cos(angle)*radius,0,j%3===0?'x':side<0?'/':'\\',.98+noise(seed)*.30);
+  }
+  // Interior needles give each tier body, while the swept boughs above keep
+  // a deliberately irregular, branch-shaped silhouette instead of a cone.
+  for(let j=0;j<Math.round((26+tier*12)*detail);j++){
+   const seed=tier*1789+j*53,angle=j*2.399963+tier,r=(.014+.238*base)*Math.sqrt(noise(seed));
+   add(Math.sin(angle)*r,base+(noise(seed+17)-.5)*.037,Math.cos(angle)*r,0,'x+|#'[j%4],.90);
   }
  }
- const colors=new Uint32Array(total*17),maps=[];
- for(const c of stream){
-  for(const n of [c.pw,c.ph])if(!maps[n]){
-   maps[n]=Array.from({length:n+1},(_,size)=>Uint8Array.from({length:size},(_,i)=>Math.min(n-1,Math.floor((i+.5)*n/size))));
-  }
-  for(let py=0;py<c.ph;py++)for(let px=0;px<c.pw;px++){
-   const k=((c.ay+py)*aw+c.ax+px)*4,a=pixels[k+3];if(!a)continue;
-   const coverage=a/255,offset=c.offset+py*c.pw+px;
-   for(let level=0;level<17;level++){
-    const u=level/16;
-    const r=Math.round(mix(pixels[k],mix(219,244,u),u)*coverage);
-    const g=Math.round(mix(pixels[k+1],mix(204,246,u),u)*coverage);
-    const b=Math.round(mix(pixels[k+2],255,u)*coverage);
-    colors[level*total+offset]=(r|(g<<8)|(b<<16)|(a<<24))>>>0;
+ // Nearly horizontal necklaces sag between branches around the entire tree.
+ for(let tier=0;tier<6;tier++)for(let j=0;j<Math.round((66+tier*22)*detail);j++){
+  const count=Math.round((66+tier*22)*detail),a=j*tau/count+tier*.51;
+  const h=.16+tier*.16+.018*(1-Math.cos(a*5)),r=.018+.255*h;
+  add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%7?'o':'*',j%7?.90:1.25);
+ }
+ // A sparse canopy of fine light strings, wider than the actual fir.
+ for(let cable=0;cable<26;cable++)for(let j=0;j<91;j++){
+  const h=-.055+j/90*1.09,a=cable*tau/26+.16;
+  const r=.447*((h+.055)/1.09)**.94;
+  add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%7?'|':'+',j%7?.76:.97);
+ }
+ // Hanging ruby drops and open golden diamonds, built in tangent planes.
+ for(let tier=0;tier<5;tier++){
+  const h=.23+tier*.16,count=4+tier;
+  for(let ornament=0;ornament<count;ornament++){
+   const a=ornament*tau/count+tier*.73,r=.024+.252*h;
+   const gold=(ornament+tier)%3===0;
+   for(let j=0;j<20;j++){
+    const u=j/20,theta=u*tau,dx=.021*Math.sin(theta)*(.72+.28*(1-Math.cos(theta))/2);
+    const hh=h+.030-.034*Math.cos(theta);
+    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,1,j%5===0?'+':j%2?'/':'\\',1.08);
    }
+   if(!gold)for(let j=0;j<15;j++){
+    const row=Math.floor(j/3),dx=(j%3-1)*.012*Math.sin((row+1)/6*Math.PI),hh=h+.006+row*.011;
+    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,2,j%3?'#':'+',1.05);
    }
-   if(++completed%64===0)yield;
+   for(let j=0;j<3;j++)add(Math.sin(a)*r,h-.023+j*.010,Math.cos(a)*r,1,'|',.8);
+   for(let j=0;j<7;j++){
+    const dx=(j/6-.5)*.044,hh=h-.029-.012*Math.sin(j/6*Math.PI);
+    add(Math.sin(a)*r+Math.cos(a)*dx,hh,Math.cos(a)*r-Math.sin(a)*dx,1,j%2?'~':'+',.80);
+   }
   }
- const frame=layer(width,height,resolution,true),w=frame.canvas.width,h=frame.canvas.height;
- const output=frame.createImageData(w,h);
- streamTints={colors,maps,total,levels:17,resolution,frame,output,w,h,
-  pixels:new Uint32Array(output.data.buffer),buffer:new Uint32Array(w*h),touched:new Uint32Array(w*h),count:0};
+ }
+ // An elongated, icy finial: a faceted spire, not a flat star sticker.
+ for(let j=0;j<78;j++){
+  const h=-.088+j/77*.15,a=j*2.399963,r=.020*Math.sin(j/77*Math.PI)**1.7;
+  add(Math.cos(a)*r,h,Math.sin(a)*r,3,j%7===0?'*':j%2?'|':'+',1.08);
+ }
+ for(let j=0;j<17;j++)add(0,-.055+j/16*.12,0,1,'|',.85);
+ const n=points.length,model=new Float32Array(n*6),projected=new Float32Array(n*8);
+ points.forEach((p,i)=>model.set(p,i*6));
+ const mail=new Float32Array(n*4),order=Uint32Array.from({length:n},(_,i)=>i);
+ for(let i=n-1;i>0;i--){const j=Math.floor(noise(i*347+7)*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+ // Variable column counts partition every source pixel exactly, even when n
+ // is prime. No canvas readback or sampling of the envelope is needed here.
+ const rows=Math.floor(Math.sqrt(n*533/810)),baseCols=Math.floor(n/rows),extra=n%rows;
+ let k=0;
+ for(let row=0;row<rows;row++){
+  const cols=baseCols+(row<extra?1:0);
+  for(let col=0;col<cols;col++)mail.set([col*810/cols,row*533/rows,810/cols,533/rows],order[k++]*4);
+ }
+ treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,
+  head:new Int32Array(48),next:new Int32Array(n),detail:1,slow:0,setupMs:performance.now()-began};
 }
-function whirl(t,returning){
-  const radius=Math.min(width,height)*.117;
-  const squeeze=Math.min(1,width/height*1.18),flat=Math.min(1,height/width*1.07);
-  const cache=streamTints,{colors,maps,total,resolution,w,h,buffer,pixels,touched}=cache;
-  for(let k=0;k<cache.count;k++){const j=touched[k];buffer[j]=0;pixels[j]=0}
-  let count=0;
- for(const c of stream){
-   const u=smooth((t-c.delay*.72)/(.705-c.delay*.16));
+function treePose(){
+ const w=width-safeInsets.left-safeInsets.right,h=height-safeInsets.top-safeInsets.bottom;
+ const size=Math.min(h*.78,w*1.04),cx=safeInsets.left+w/2,cy=safeInsets.top+h*.51;
+ return {size,cx,cy};
+}
+function treeAngle(ms){
+ const {omega,turnEnd}=treeTiming,s=Math.max(0,ms-500),r=600;
+ // Integral of smoothstep gives continuous angular velocity at every seam.
+ const u=clamp(s/r);
+ let distance=s<r?r*(u*u*u-.5*u*u*u*u):s-r/2;
+ if(ms>turnEnd){const v=clamp((ms-turnEnd)/900);distance-=900*(v*v*v-.5*v*v*v*v)+Math.max(0,ms-turnEnd-900)}
+ return distance*omega;
+}
+function departingRose(ms){
+ if(!streamSource||!stream)return;
+ const handoff=step(0,130,ms),{size,cx,cy}=treePose(),top=cy-size*.53;
+ ctx.save();
+ for(let i=0;i<stream.length;i++){
+  const c=stream[i],u=step(c.delay*270,1120+c.rand*200,ms);
   if(u>=1)continue;
-  const spin=u*u*((returning?-7.2:9.8)+(returning?-3:4)/(1+c.r/radius)+.15*c.rand);
-  const a=c.angle+spin,r=mix(c.r,radius*.64,u**1.48);
-   const settle=step(.20,.87,u),tilt=-.25*settle;
-   const px=Math.cos(a)*r*mix(1,squeeze,step(.04,.36,u));
-   const py=Math.sin(a)*r*mix(1,flat*.24,settle);
-   // Align the final orbit with the live disc, not a second upright ellipse.
-   const x=px*Math.cos(tilt)-py*Math.sin(tilt),y=px*Math.sin(tilt)+py*Math.cos(tilt);
-  const s=1-.43*u;
-   const heat=step(.015,.56,u);
-   const fade=Math.round((1-step(.60,.96,u))*256);if(!fade)continue;
-   const temperature=Math.round(heat*16);
-   const dw=Math.max(1,Math.round(c.w*s*resolution)),dh=Math.max(1,Math.round(c.h*s*resolution));
-     const left=Math.round((width/2+x-c.w*s/2)*resolution),top=Math.round((height/2+y-c.h*s/2)*resolution);
-   const xmap=maps[c.pw][dw],ymap=maps[c.ph][dh],base=temperature*total+c.offset;
-   const x0=Math.max(0,-left),x1=Math.min(dw,w-left),y0=Math.max(0,-top),y1=Math.min(dh,h-top);
-   for(let py=y0;py<y1;py++){
-    const source=base+ymap[py]*c.pw,destination=(top+py)*w+left;
-    for(let px=x0;px<x1;px++){
-     let src=colors[source+xmap[px]];if(!src)continue;
-     if(fade<256)src=(((((src&0xff00ff)*fade)>>>8)&0xff00ff)|
-      (((((src>>>8)&0xff00ff)*fade))&0xff00ff00))>>>0;
-     if(!src)continue;
-     const j=destination+px,dst=buffer[j];if(!dst)touched[count++]=j;
-     const inverse=256-(src>>>24);
-     buffer[j]=src+((((dst&0xff00ff)*inverse)>>>8)&0xff00ff)+
-      (((((dst>>>8)&0xff00ff)*inverse))&0xff00ff00);
-    }
-   }
-  }
-  for(let k=0;k<count;k++){
-   const j=touched[k],v=buffer[j],a=v>>>24,f=inverseAlpha[a];
-   pixels[j]=((v&255)*f)|(((v>>>8&255)*f)<<8)|(((v>>>16&255)*f)<<16)|(a<<24);
-  }
-  cache.count=count;cache.frame.putImageData(cache.output,0,0);
-  show(cache.frame,0,0,width,height);
-}
-// Only the photon ring and the soft glyph sprites are baked. All the streams
-// have their own advancing orbital phase; no disc texture rotates as a unit.
-function cosmos(){
-  atlas=layer(180,90,1);atlas.font=`normal 17px ${face}`;
-  const marks='+*.:=%';
-  for(let row=0;row<3;row++)for(let i=0;i<6;i++){
-  const x=15+30*i,y=15+30*row;
-  atlas.save();atlas.beginPath();atlas.rect(x-15,y-15,30,30);atlas.clip();
-     atlas.shadowColor=['#9b58fa','#9165dd','#b29dff'][row];atlas.shadowBlur=3.5;
-      stamp(atlas,x,y,marks[i],['#ddc4ff','#ab8be5','#f0eeff'][row]);atlas.restore();
-  }
-   // Cache sparse, premultiplied glyph pixels at the intermediate resolution.
-   // A single ImageData upload replaces thousands of tiny canvas draw calls.
-   // Gas trajectories remain live; no animation frames or disc planes are baked.
-  for(let row=0;row<3;row++)for(let level=0;level<7;level++)for(let i=0;i<6;i++){
-   const size=Math.round((8+4*level)*gasResolution),variants=[],p=layer(size,size*gasLightLevels,1,true);
-   // Batch all luminance variants into one readback. Canvas retains the exact
-   // original alpha/colour rounding; 126 reads replace 6048 tiny GPU/CPU fences.
-   for(let light=0;light<gasLightLevels;light++){
-    p.globalAlpha=((light+1)/gasLightLevels)**2;
-    p.drawImage(atlas.canvas,i*30,row*30,30,30,0,light*size,size,size);
-   }
-   const pixels=p.getImageData(0,0,size,size*gasLightLevels).data;
-    for(let light=0;light<gasLightLevels;light++){
-     const offsets=[],colors=[],base=light*size*size*4;
-     for(let cell=0;cell<size*size;cell++){
-      const k=base+cell*4,alpha=pixels[k+3];if(!alpha)continue;
-      const v=alpha/255;
-      offsets.push(Math.floor(cell/size)*gasWidth+cell%size);
-     colors.push((Math.round(pixels[k]*v)|(Math.round(pixels[k+1]*v)<<8)|
-      (Math.round(pixels[k+2]*v)<<16)|(alpha<<24))>>>0);
-    }
-    variants.push({offsets:new Uint32Array(offsets),colors:new Uint32Array(colors)});
-   }
-   spriteCache.push(variants);
-  }
-   gas=layer(gasWidth,gasHeight,1,true);
-   gasImage=gas.createImageData(gasWidth,gasHeight);
-   gasPixels=new Uint32Array(gasImage.data.buffer);
-   gasBuffer=new Uint32Array(gasWidth*gasHeight);
-   gasTouched=new Uint32Array(gasWidth*gasHeight);
- photonRing=layer(364,364,1);photonRing.translate(182,182);
-   photonRing.shadowColor='#a992ff';photonRing.shadowBlur=9;
-  photonRing.font=`normal 10px ${face}`;
- for(let i=0;i<226;i++){
-  const a=i*tau/226;
-  stamp(photonRing,146*Math.cos(a),146*Math.sin(a),'*+:+*'[i%5],shade(9+1.4*Math.cos(a)));
+  const ox=width/2+Math.cos(c.angle)*c.r,oy=height/2+Math.sin(c.angle)*c.r;
+  const bend=Math.sin(u*Math.PI),x=mix(ox,cx+(c.rand-.5)*size*.24,u)+bend*Math.sin(c.rand*tau)*size*.13;
+  const y=mix(oy,top+size*.025,u)-bend*size*.12;
+  const original=1-step(.10,.66,u),spark=step(.05,.27,u)*(1-step(.68,1,u));
+  if(original>0){ctx.globalAlpha=handoff*original;ctx.drawImage(c.p,c.sx,c.sy,c.sw,c.sh,x-c.w/2,y-c.h/2,c.w,c.h)}
+  if(spark>0&&i%2===0){const s=3.3+2*c.rand;ctx.globalAlpha=handoff*spark*.8;ctx.drawImage(atlas.canvas,i%6*30,0,30,30,x-s/2,y-s/2,s,s)}
  }
- // Each narrow annulus carries unevenly spaced knots, azimuthal waves and
- // a few hot filaments. Angular speed decreases with radius as r^(-3/2).
- for(let b=0;b<14;b++){
-  const f=b/13,r=221+310*f,speed=2.38*(221/r)**1.5;
-  const grains=[],offset=tau*noise(347*b+17);
-  const count=Math.round(172*particleBudget);
-  for(let i=0;i<count;i++){
-   const key=i*139+b*2773,angle=tau*(i+noise(key)*.6)/count+offset;
-   const knot=.5+.5*Math.sin(5*angle+offset+1.3*Math.sin(3*angle));
-   const spread=noise(key+317)-.5;
-    grains.push({angle,dr:spread*(i%4?5:19),dy:(noise(key+11)-.5)*(i%4?3:12),
-    light:(.32+.68*knot*knot)*(.65+.35*noise(key+71)),
-     size:16+10*noise(key+117),glyph:(i+2*b)%6,
-     row:noise(key+191)<.58-.30*f?2:noise(key+193)<.7?0:1});
+ if(handoff<1){ctx.globalAlpha=1-handoff;show(streamSource,0,0)}
+ ctx.restore();
+}
+function evergreen(ms){
+ const began=performance.now(),a=treeArt;if(!a)return;
+ const {n,model,projected,mail,head,next,cell,levels,depths}=a,{size,cx,cy}=treePose();
+ const angle=treeAngle(ms),cos=Math.cos(angle),sin=Math.sin(angle);
+ const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
+ ctx.save();const {scale,top}=frame(0);ctx.restore();hint.style.opacity=0;
+ const left=safeInsets.left+(width-safeInsets.left-safeInsets.right)/2-405*scale;
+ head.fill(-1);
+ for(let i=0;i<n;i++){
+  const k=i*6,p=i*8,m=i*4,seed=noise(i*131+3),h=clamp(model[k+1]+.5);
+  const arriving=clamp((ms-700-h*2800-seed*150)/650);
+  if(arriving<=0)continue;
+  const settle=1-(1-arriving)**3;
+  const x=model[k]*cos+model[k+2]*sin,z=model[k+2]*cos-model[k]*sin;
+  const perspective=2.1/(2.1-z),px=cx+x*size*perspective,py=cy+(model[k+1]-.115*z)*size*perspective;
+  const spawnX=px+(seed-.5)*size*.58,spawnY=cy+(model[k+1]-.24)*size;
+  let screenX=mix(spawnX,px,settle),screenY=mix(spawnY,py,settle);
+  const u=step(seed*.14+h*.055,.99,morph),gather=smooth(u),bend=Math.sin(Math.PI*u);
+  const tx=left+(mail[m]+mail[m+2]/2)*scale,ty=top+(mail[m+1]+mail[m+3]/2)*scale;
+  const path=seed*tau+u*3.8;
+  screenX=mix(screenX,tx,gather)+bend*Math.cos(path)*size*(.11+.10*seed);
+  screenY=mix(screenY,ty,gather)+bend*Math.sin(path)*size*.10;
+  projected[p]=screenX;projected[p+1]=screenY;
+  projected[p+2]=Math.max(3.6,Math.min(8,size*.014))*model[k+5]*perspective*mix(.55,1,settle);
+  // Approximate the dense, tiered needle volume analytically. Far baubles
+  // and back canopy strings disappear behind the crown, rather than shining
+  // through a transparent wireframe; interior needles retain deep green fill.
+  const crown=(.015+.252*h)*(.94+.025*Math.sin(h*112));
+  const cover=1-step(.86,1.02,Math.abs(x)/crown),front=Math.sqrt(Math.max(0,crown*crown-x*x));
+  const occlusion=model[k+3]===3?1:1-cover*(1-step(-.025,.035,z-front))*(model[k+3]===0?.62:.93);
+  projected[p+3]=step(0,.18,arriving)*mix(occlusion,1,step(0,.22,u));
+  projected[p+4]=Math.max(0,Math.min(depths-1,Math.round((z/.40+1)*2)));
+  projected[p+5]=u;projected[p+6]=tx;projected[p+7]=ty;
+  const bucket=Math.max(0,Math.min(47,Math.floor((z*(1-gather)+.46)/.92*47)));
+  next[i]=head[bucket];head[bucket]=i;
+ }
+ ctx.save();
+ for(let b=0;b<48;b++)for(let i=head[b];i!==-1;i=next[i]){
+  const k=i*6,p=i*8,m=i*4,kind=model[k+3],u=projected[p+5];
+  // Art-only adaptation is bounded: structural tips, baubles and every cable
+  // survive; at most one third of the interior needles can be omitted.
+  const x=projected[p],y=projected[p+1],extent=projected[p+2];
+  const needleAlpha=a.detail<1&&kind===0&&i%3===0?step(0,.25,u):1;
+  const tile=step(.60,.94,u),heat=Math.round(step(.08,.70,u)*(levels-1));
+  const row=(kind*depths+projected[p+4])*levels+heat;
+  if(tile<1&&needleAlpha>0){
+   ctx.globalAlpha=projected[p+3]*(1-tile)*needleAlpha*(kind===1?.78+.22*Math.sin(ms*.002+i)**2:1);
+   ctx.drawImage(a.glyphAtlas.canvas,model[k+4]*cell,row*cell,cell,cell,x-extent/2,y-extent/2,extent,extent);
   }
-  bands.push({r,speed,f,grains,offset});
- }
-  for(let i=0;i<Math.round(1440*particleBudget);i++){
-  const z=noise(i*157+2),plane=i%3;
-  infall.push({seed:noise(i*131+23),phase:tau*noise(i*53+7),plane,
-   speed:.095+.15*z,depth:.4+plane*.26,light:.16+.62*z*z,
-    size:9+plane*3+z*7,glyph:i%6});
- }
-}
-function mote(x,y,size,glyph,row,alpha){
-    if(alpha<.018)return;
-   const level=Math.max(0,Math.min(6,Math.round((size-8)/4))),s=8+4*level;
-   // Skip sprites entirely hidden by the shadow, including their soft halo.
-   if(x*x+y*y<(143-s*.71)**2)return;
-   const light=Math.min(gasLightLevels-1,Math.max(0,Math.round(Math.sqrt(alpha)*gasLightLevels)-1));
-   const sprite=spriteCache[(row*7+level)*6+glyph][light];
-    const left=Math.round((x-s/2)*gasResolution)+gasWidth/2;
-    const top=Math.round((y-s/2)*gasResolution)+gasHeight/2;
-    if(left<0||top<0||left+Math.ceil(s*gasResolution)>=gasWidth||top+Math.ceil(s*gasResolution)>=gasHeight)return;
-    const base=top*gasWidth+left,{offsets,colors}=sprite;
-   for(let i=0;i<offsets.length;i++){
-    const j=base+offsets[i],src=colors[i],dst=gasBuffer[j];
-    if(!dst)gasTouched[gasCount++]=j;
-    // Source-over in premultiplied RGBA; two packed channel pairs avoid
-    // per-pixel division. Unpremultiply only the pixels actually touched.
-    const inverse=256-(src>>>24);
-    const rb=(((dst&0xff00ff)*inverse)>>>8)&0xff00ff;
-    const ag=(((dst>>>8)&0xff00ff)*inverse)&0xff00ff00;
-    gasBuffer[j]=src+rb+ag;
-   }
-}
-function uploadGas(){
- for(let k=0;k<gasCount;k++){
-  const j=gasTouched[k],v=gasBuffer[j],alpha=v>>>24,f=inverseAlpha[alpha];
-  gasPixels[j]=((v&255)*f)|(((v>>>8&255)*f)<<8)|
-   (((v>>>16&255)*f)<<16)|(alpha<<24);
- }
-  gas.putImageData(gasImage,0,0);
-}
-function halo(time,opacity,returning){
- for(let i=0;i<infall.length;i++){
-  const p=infall[i],u=(p.seed+time*p.speed)%1;
-  const fade=step(0,.18,u)*(1-step(.86,1,u));
-  const r=166+(1-u**1.6)*(450+155*p.plane);
-  const a=p.phase+time*(.055+.08*p.plane)+u*u*(returning?5.3:3.9);
-  const x=r*Math.cos(a),y=r*Math.sin(a)*p.depth;
-  const light=opacity*p.light*fade*step(155,219,Math.hypot(x,y));
-  mote(x,y,p.size,p.glyph,1,light);
-  if(i%11===0){
-   for(let k=1;k<=4;k++){
-    const theta=a-.019*k;
-    mote((r+2*k)*Math.cos(theta),(r+2*k)*Math.sin(theta)*p.depth,p.size-k*1.3,2,0,light*(5-k)*.17);
-   }
+  if(tile>0){
+   const w=mail[m+2]*scale,h=mail[m+3]*scale;
+   const seam=.12*tile*(1-step(.96,1,u));
+   ctx.globalAlpha=tile;
+   ctx.drawImage(closedMail.canvas,mail[m]*density,mail[m+1]*density,mail[m+2]*density,mail[m+3]*density,x-w/2,y-h/2,w+seam,h+seam);
   }
  }
+ ctx.restore();
+ const exact=step(treeTiming.end-180,treeTiming.end-30,ms);
+ if(exact>0){ctx.save();ctx.globalAlpha=exact;frame(0);show(closedMail,0,0);ctx.restore()}
+ const cost=performance.now()-began;
+ a.slow=cost>23?Math.min(40,a.slow+1):Math.max(0,a.slow-1);
+ if(a.slow>=24)a.detail=2/3;
+ a.last={ms,angle,morph,frontier:clamp((ms-700)/2800),costMs:cost};
 }
-function disc(time,opacity,portrait){
- for(const band of bands){
-  const {r,f,speed,grains,offset}=band;
-  const drift=time*speed,beam=(1-.66*f)*opacity;
-  for(const p of grains){
-   const angle=p.angle+drift,cos=Math.cos(angle),sin=Math.sin(angle);
-   const radius=r+p.dr+4*Math.sin(3*angle-drift*1.6);
-   // A gradual squeeze of only the outer wings keeps the lensed centre
-   // circular even on a tall screen. The approaching limb is blue-shifted.
-   const x=cos*radius*(1-portrait*.23*f),near=sin>=0;
-   const height=radius*.123+3*Math.sin(2*angle-drift*.74+offset);
-   const gain=(1+.49*cos)*beam*(.41+.59*Math.abs(sin));
-    const power=gain*p.light*(near?1.6:1.4);
-   let y=sin*height+p.dy;
-   if(!near){
-    // A softened square root rounds the two tangencies. The same moving
-    // grain is seen in a compressed secondary image below the shadow.
-    const impact=161+f*29,d=impact*impact-x*x*.84;
-    const bend=Math.sqrt(.5*(d+Math.sqrt(d*d+5500*5500)))*Math.sqrt(-sin);
-    y-=bend*.9;
-    const lower=sin*height*-.32+bend*.965+p.dy*.54;
-    mote(x,lower,p.size*.82,p.glyph,1,power*step(8,46,bend));
-   }
-    // Temperature populations blend radially, never switch at an angular seam.
-    const row=p.row;
-    // Short curved exposures, not radial streaks or a rotating disc bitmap.
-    if(p.glyph===0){
-     for(let k=2;k>0;k--){
-      const da=k*.012*(1-.55*f),theta=angle-da;
-      const tx=Math.cos(theta)*radius*(1-portrait*.23*f);
-      const ty=y+(Math.sin(theta)-sin)*height;
-      mote(tx,ty,p.size*.78,3,row,power*(3-k)*.095);
-     }
-    }
-    mote(x,y,p.size,p.glyph,row,power*1.25);
-  }
- }
-}
-// Three much thinner streams carry travelling pulses. The inner lane
-// crosses the front, the other two bend round opposite sides of the shadow.
-function filaments(time,opacity,portrait){
- for(let lane=0;lane<3;lane++){
-  const reach=(521-111*portrait)*(1-.065*lane);
-  const drift=time*(1.45-.32*lane);
-   const count=Math.round(320*particleBudget);
-   for(let i=0;i<count;i++){
-    const u=((i/count+drift*.24)%1)*2-1;
-   const x=(lane===0?-u:u)*reach;
-   const curl=Math.sin(6*u-drift*2.3+lane);
-   const arc=164*164-x*x*.81;
-   const bend=Math.sqrt(.5*(arc+Math.sqrt(arc*arc+2300*2300)));
-   const knot=.5+.5*Math.sin(19*u-drift*4+1.9*Math.cos(11*u-drift));
-    // Three fine, shearing strands per lane share the same orbital projection.
-    const strand=i%3-1,braid=strand*(3+1.7*Math.sin(9*u-drift+lane));
-    const y=(lane===0?23+3*curl+6*u*u:
-     (lane===1?-1:1)*(bend+8*(1-u*u)+3*curl))+braid;
-   const power=(1-step(.72,1,Math.abs(u)))*(.56+.67*knot**3)*(1+.57*x/reach);
-   const light=power*opacity*(lane===0?1:lane===1?.77:.51);
-    mote(x,y,18+knot*6,i%6,lane===2?1:0,light*1.4);
-  }
- }
-}
-function hole(time,a,zoom,returning){
- const portrait=step(.8,1.65,height/width);
- const unit=Math.min(width/(1110-248*portrait),height/788);
- const size=unit*a*(.91+.14*zoom),opacity=step(.03,.76,a);
- ctx.save();ctx.translate(width/2,height/2);
-  ctx.rotate(-.215-.105*zoom+.025*Math.sin(time*.83));ctx.scale(size,size);
-   for(let k=0;k<gasCount;k++){
-    const j=gasTouched[k];gasBuffer[j]=0;gasPixels[j]=0;
-   }
-    gasCount=0;
-  halo(time,opacity,returning);
-  disc(time,opacity,portrait);
-  filaments(time,opacity,portrait);
-   uploadGas();ctx.globalAlpha=1;
-    show(gas,-gasWidth/gasResolution/2,-gasHeight/gasResolution/2,gasWidth/gasResolution,gasHeight/gasResolution);
-  // Occlude after drawing the gas: one opaque shadow is much cheaper than
-  // clipping thousands of luminous sprites against a curved inverse mask.
-     ctx.globalAlpha=opacity;ctx.drawImage(photonRing.canvas,0,0,photonRing.canvas.width,photonRing.canvas.height,-182,-182,364,364);
-  // Travelling bright knots skim a stable, narrow critical curve.
-  for(let i=0;i<128;i++){
-   const angle=i*tau/128+time*1.14;
-   const light=opacity*(.1+.2*(.5+.5*Math.cos(3*angle-time*1.8))**4)*(1+.4*Math.cos(angle));
-   ctx.globalAlpha=light;
-     const x=146*Math.cos(angle),y=146*Math.sin(angle);
-     ctx.drawImage(atlas.canvas,i%6*30,60,30,30,x-6,y-6,12,12);
-   }
-   // The same final opaque horizon clips gas, ring and moving source symbols.
-   // Drawing the ring after a translucent shadow used to leak its inner halo.
-   ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.beginPath();ctx.arc(0,0,143,0,tau);ctx.fill();
-  ctx.restore();
-}
-function emerge(t){
- const u=smooth(t),s=.12+.88*u;
- const {scale,top}=frame(0);
- ctx.translate(405,mix((height/2-top)/scale,266.5,u));ctx.rotate((phase==='unfolding'?.67:-.8)*(1-u));ctx.scale(s,s*(.54+.46*u));
- ctx.transform(1,0,-.26*(1-u),1,0,0);
- // Rows coalesce from the centre, with a short-lived luminous leading edge.
- if(t>.68){show(closedMail,-405,-266.5);return}
- for(let j=-26;j<=26;j++){
-  const v=step(Math.abs(j)*.009,.38+Math.abs(j)*.009,t);if(!v)continue;
-  const row=j*10+266.5,h=j===26||j===-26?11.5:10,top=j===-26?0:row-5;
-  const k=closedMail.canvas.height/533;
-  ctx.globalAlpha=v;
-  const x=-405+Math.sin(j*5)*148*(1-v),y=top-266.5+j*7*(1-v);
-    ctx.drawImage(closedMail.canvas,0,top*k,closedMail.canvas.width,h*k,x,y,810,h);
-  if(v<1){
-   ctx.globalAlpha=Math.sin(v*Math.PI);
-   for(let i=0;i<10;i++)ctx.drawImage(atlas.canvas,i%2*30,0,30,30,x+810*noise(j*113+i*378)-15,y-10,30,30);
-  }
- }
- ctx.globalAlpha=1;
-}
- function fold(t){
+function fold(t){
  if(t<=0){flower();return}
  if(t>=1){draw(0);return}
  clear();hint.style.opacity=0;
-  const sweep=.305,exit=.75,time=t*durations.folding/1000;
-   if(t<sweep){
-    const handoff=step(0,.065,t/sweep);
-    ctx.globalAlpha=handoff;whirl(t/sweep,false);
-    if(handoff<1){ctx.globalAlpha=1-handoff;show(streamSource,0,0)}
-    ctx.globalAlpha=1;
-   }
-  const a=step(.025,sweep,t)*(1-step(exit+.025,.972,t));
-  if(a>0)hole(time,a,step(.12,.86,t),false);
-  if(t>exit)emerge((t-exit)/(1-exit));
- }
+ const ms=t*durations.folding;
+ if(ms<1420)departingRose(ms);
+ evergreen(ms);
+}
  function breakEnvelope(t){
   ctx.save();const {scale,top}=frame(0);ctx.restore();
   const cx=width/2,cy=top+266.5*scale;
   if(t===0){ctx.save();frame(0);show(closedMail,0,0);ctx.restore();return}
   for(const f of fragments){
-   const delay=.025+.075*f.rand,tear=step(0,.235,t);
-   const u=clamp((t-delay-.12)/(.54+.09*f.rand)),fall=u*u;
+   const tear=step(0,.20,t),u=step(.06+f.rand*.035,.52+f.rand*.035,t),fall=u*u;
    const dx=(f.x-405)*scale,dy=(f.y-266.5)*scale;
-   const push=tear*(.11+.09*f.rand);
+   const push=tear*(.055+.055*f.rand);
    const x=dx*(1+push),y=cy-height/2+dy*(1+push);
-   const r=Math.hypot(x,y),a=Math.atan2(y,x)+fall*(5.3+f.rand*1.8);
-   const radius=r*(1-fall),s=scale*(1-.78*fall);
+   const r=Math.hypot(x,y),a=Math.atan2(y,x)+fall*(.25+f.rand*.35);
+   const radius=r+fall*Math.min(width,height)*.18,s=scale*(1-.82*fall);
    if(u>=1)continue;
    ctx.save();ctx.translate(cx+Math.cos(a)*radius,height/2+Math.sin(a)*radius);
    ctx.rotate((f.rand-.5)*tear*.44+fall*(3+f.rand*3));
    ctx.scale(s,s*(1-.16*Math.sin(Math.PI*u)));
-   ctx.globalAlpha=1-step(.79,.98,u);
+   ctx.globalAlpha=1-step(.30,.97,u);
     show(f.p,-f.p.w/2,-f.p.h/2);
-    const cooling=step(.12,.83,u);
+   const cooling=step(.08,.68,u);
     if(cooling>0){ctx.globalAlpha*=cooling;show(f.tint,-f.p.w/2,-f.p.h/2)}
     ctx.restore();
   }
@@ -1239,23 +1073,30 @@ function emerge(t){
     nextRose=null;rosePreparation++;
   message.textContent='С Новым годом!\n'+shortWishes[index].join('\n');
  }
- function returnToRose(t){
+function returnToRose(t){
   if(t>=1){changeRose();flower();return}
   clear();hint.style.opacity=0;
-  // Forward-running choreography: crack, separate, spiral inward, then bloom.
-  // The hole retains the original live rasterizer and advances in real time.
-  const a=step(.045,.32,t)*(1-step(.67,.94,t));
-  if(t<.8)breakEnvelope(t);
-   if(t>=.73){
-   changeRose();const u=step(.73,1,t),{rx,ry,rw}=layout;
-   ctx.save();ctx.globalAlpha=u;
+  // The same 24 paper plates disperse outward into a gentle golden flurry.
+  // Nothing falls into a central disc; the new rose grows through the sparks.
+  if(t<.57)breakEnvelope(t);
+  ctx.save();const {scale,top}=frame(0);ctx.restore();
+  for(let i=0;i<420;i++){
+   const f=fragments[i%24],seed=noise(i*419+5),u=step(.08+seed*.10,.94,t),light=step(.07,.27,t)*(1-step(.48,.95,t));
+   if(light<=0)continue;
+   const angle=seed*tau+u*2.4,r=Math.sin(u*Math.PI)*Math.min(width,height)*(.12+.17*seed);
+   const x=mix(width/2+(f.x-405)*scale,layout.rx+layout.rw*.53,u)+Math.cos(angle)*r;
+   const y=mix(top+f.y*scale,layout.ry+layout.rw*.55,u)+Math.sin(angle)*r-u*height*.09;
+   const s=4.5+seed*3.5;ctx.globalAlpha=light*(.65+.35*seed);ctx.drawImage(atlas.canvas,i%6*30,0,30,30,x-s/2,y-s/2,s,s);
+  }
+  ctx.globalAlpha=1;
+   if(t>=.30){
+   changeRose();const u=step(.30,1,t),{rx,ry,rw}=layout;
+   ctx.save();ctx.globalAlpha=step(.30,.76,t);
    ctx.translate(rx+rw*.5,ry+rw*7/12);ctx.scale(.86+.14*u,.86+.14*u);ctx.translate(-rw*.5,-rw*7/12);ctx.scale(rw/720,rw/720);
    foliage(u);petals(u);ctx.restore();title(u);
    const {tx,tw,hy,small}=layout;
     hint.style.cssText=`left:${tx}px;top:${hy}px;width:${tw}px;font-size:${small}px;opacity:${step(.77,1,u)}`;
    }
-   // The rebloom also sits behind the horizon until the live hole contracts.
-   if(a>0)hole(7.2+t*3.8,a,step(.08,.8,t),true);
   }
 const coarse=matchMedia('(pointer:coarse)');
 function label(){
@@ -1277,11 +1118,11 @@ function label(){
   action.setAttribute('aria-label',open?'Закрыть открытку и подготовить новое пожелание':'Открыть новогоднюю открытку');
  message.textContent=open?'С Новым годом!\n'+wishes[index].join('\n'):'';
 }
-const durations={blooming:4200,folding:6400,opening:1450,closing:780,unfolding:3800};
+const durations={blooming:4200,folding:14500,opening:1450,closing:780,unfolding:4200};
 let earlyTap=false,progress=0,lastFrame,phaseFrame=null;
 function animate(now){
-  phaseFrame=null;
-  if(document.hidden)return;
+   phaseFrame=null;
+   if(document.hidden||durations[phase]===undefined)return;
  const elapsed=Math.max(0,now-lastFrame);lastFrame=now;
   progress+=elapsed/durations[phase];
   const t=motion.matches?1:clamp(progress);
@@ -1298,14 +1139,14 @@ function animate(now){
   pendingIndex=takeWish();begin('unfolding');return;
  }
   if(phase==='unfolding')changeRose();
-    if(phase==='folding'){stream=null;streamTints=null;streamSource=null;tintPreparation=null}
+    if(phase==='folding'){stream=null;streamSource=null}
   phase=phase==='opening'?'open':phase==='folding'?'closed':'rose';
   sceneBackground(phase==='rose'?1:0);
   label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
   if(phase==='rose')intro=null;
    if(phase==='rose'&&!earlyTap&&!motion.matches){
    // Prepare once in an idle resting pose, not on the next interaction frame.
-    idleTask(()=>{if(phase==='rose'&&!document.hidden&&!motion.matches&&!streamTints)prepareStream(true)});
+    idleTask(()=>{if(phase==='rose'&&!document.hidden&&!motion.matches&&!streamSource)prepareStream(true)});
   }
  if(earlyTap){earlyTap=false;begin('folding')}
 }
@@ -1314,7 +1155,7 @@ function begin(name){
   if(wishControls.contains(document.activeElement))action.focus({preventScroll:true});
   wishControls.hidden=true;
   if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);
- if(!motion.matches&&name==='folding'&&(!streamTints||streamKey!==`${width}/${height}/${dpr}/${index}`))prepareStream();
+ if(!motion.matches&&name==='folding'&&(!streamSource||streamKey!==`${width}/${height}/${dpr}/${index}`))prepareStream();
  if(name!=='blooming'){hint.style.opacity=0;message.textContent=''}
  action.setAttribute('aria-busy','true');
  action.setAttribute('aria-label',({blooming:'Роза раскрывается. Нажми, чтобы продолжить',folding:'Роза превращается в конверт',opening:'Письмо открывается',closing:'Письмо закрывается',unfolding:'Раскрывается новая роза'})[name]);
@@ -1367,7 +1208,7 @@ function resize(){
  const oldH=paperH,oldGrid=layout?.rw<470;
  paperH=width<height*.8?858:728;if(oldH!==paperH)letter();arrange();
   if(!rose||oldGrid!==(layout.rw<470))rose=paintRose(index);
-  if(phase==='folding'&&progress<.305)prepareStream();
+  if(phase==='folding'&&progress*durations.folding<1450)prepareStream();
   intro=null;
   if(phase==='blooming')introduction(progress);
   if(phase==='rose')flower();
@@ -1430,8 +1271,8 @@ gate.querySelector('form').addEventListener('submit',e=>{
  main.inert=false;main.removeAttribute('aria-hidden');
   action.setAttribute('aria-label','Подарок открывается. Нажми, чтобы продолжить');
   action.focus({preventScroll:true});
- // Build the expensive cosmic textures only when the gift is actually opened.
- if(!atlas)cosmos();
+  // The generic card prepares only its small glyph atlas and evergreen model.
+  if(!atlas)prepareTreeArt();
  phase='blooming';sceneBackground(1);
  if(!motion.matches)prepareIntroduction();
   gate.classList.add('unlocking');label();begin('blooming');
@@ -1572,9 +1413,7 @@ function liveTick(now){
   if(waves.length||sparks.length||f.power!==f.target||Math.hypot(f.vx,f.vy)>1||(moving&&f.power>0))wakeLiving();
 }
 function inHorizon(x,y){
- if(!['folding','unfolding'].includes(phase))return false;
- const portrait=step(.8,1.65,height/width),unit=Math.min(width/(1110-248*portrait),height/788);
- return Math.hypot(x-width/2,y-height/2)<unit*162;
+ return false;
 }
 // One tiny luminance map per resting pose, never a per-frame readback. Empty
 // space gets a much quieter response; the source ink itself remains untouched.
@@ -1649,8 +1488,8 @@ document.addEventListener('pointercancel',releaseField,{capture:true,passive:tru
 document.documentElement.addEventListener('pointerleave',()=>{resetField();wakeLiving()});
 window.addEventListener('blur',()=>{resetField();wakeLiving()});
 document.addEventListener('visibilitychange',()=>{
-   if(document.hidden){rosePreparation++;if(phase==='rose')tintPreparation=null;if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
-   else{lastFrame=performance.now();liveSurface.last=0;if(wishSwap){swapLast=performance.now();swapFrame=requestAnimationFrame(tickWishSwap)}if(!['gate','rose','closed','open'].includes(phase))phaseFrame=requestAnimationFrame(animate);if(phase==='open'&&!motion.matches)prepareNextRose();if(phase==='rose'&&!streamTints&&!motion.matches)prepareStream(true);wakeLiving()}
+   if(document.hidden){rosePreparation++;if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
+   else{lastFrame=performance.now();liveSurface.last=0;if(wishSwap){if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapLast=performance.now();swapFrame=requestAnimationFrame(tickWishSwap)}if(!['gate','rose','closed','open'].includes(phase)){if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=requestAnimationFrame(animate)}if(phase==='open'&&!motion.matches)prepareNextRose();if(phase==='rose'&&!streamSource&&!motion.matches)prepareStream(true);wakeLiving()}
 });
 motion.addEventListener('change',()=>{
   resetField();touchField.power=0;
