@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fHF5VCO+LZPZ2efMdOKWWpx+wdukAK/6tYCh/VBvk5Q='; script-src-attr 'none'; style-src 'sha256-hyHODe6sYOa44jbVLAg/OK/XP3MRyb4El0HaKfD7XCA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BCG84fn1URL8zlohRqZG25b/jwb3ztnF0MxAZPpoSQA='; script-src-attr 'none'; style-src 'sha256-hyHODe6sYOa44jbVLAg/OK/XP3MRyb4El0HaKfD7XCA='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040b24">
@@ -237,7 +237,7 @@ function leaf(x,y,angle,size){
  brush.stroke(new Path2D('M-7 3Q95 -53 213 -51M45 -21L70 -65M86 -35L112 -73M132 -46L150 -68M50 -22L99 8M94 -37L138 -14M132 -46L164 -34'));
  brush.restore();
 }
-function paintRose(color,reuse){
+function* rosePlanes(color,reuse){
   tint=color%palettes.length;
  const parts=reuse?{stem:reuse.stem,base:reuse.base,left:reuse.left,right:reuse.right}:{};
  const dx=layout.rw<470?10:8,dy=dx+2;
@@ -282,10 +282,14 @@ function paintRose(color,reuse){
  shape('M434 186C523 270 341 269 321 334C406 357 567 244 434 186',[421,258,460,306]);
  shape('M498 158C549 194 488 290 420 305Q335 328 336 403C508 429 639 221 498 158',[480,286,526,359],rimLight);
  shape('M176 188C150 276 327 257 395 376C269 423 137 387 138 287Q135 220 176 188',[251,268,199,386]);
- capture('core',0,560);
+  capture('core',0,560);brush.restore();yield;
+  tint=color%palettes.length;
+  brush.save();brush.translate(388,504);brush.rotate(-.145);brush.translate(-360,-504);
  shape('M333 484C142 488 107 375 60 307C19 243 89 258 89 183C90 128 159 121 204 107C122 173 168 278 243 332Z',[77,229,249,353],rimLight);
  shape('M360 486C511 478 605 439 630 332C645 268 704 220 646 208C583 194 627 144 526 116C592 201 579 297 445 365Z',[636,219,481,376]);
- capture('wings',0,560);
+  capture('wings',0,560);brush.restore();yield;
+  tint=color%palettes.length;
+  brush.save();brush.translate(388,504);brush.rotate(-.145);brush.translate(-360,-504);
  shape('M371 477C238 497 91 375 77 256C172 350 320 260 392 415Z',[246,310,208,469],deep);
  shape('M262 470C299 312 564 362 614 246C636 402 488 505 345 507Z',[437,331,479,473]);
  shape('M300 482C164 473 105 426 55 344C138 389 143 309 232 348C302 379 278 423 382 480Z',[197,346,209,478],rimLight);
@@ -293,7 +297,28 @@ function paintRose(color,reuse){
  shape('M163 433C230 434 265 362 369 391C314 390 288 453 163 433',[271,388,285,432],soft);
  brush.restore();
  capture('front',180,560);
- return parts;
+  return parts;
+}
+function paintRose(color,reuse){
+ const steps=rosePlanes(color,reuse);let result;
+ do{result=steps.next()}while(!result.done);
+ return result.value;
+}
+// Keep only one upcoming crown. Build its three planes in separate idle tasks,
+// not inside the reverse animation's first rebloom frame.
+let nextRose=null,rosePreparation=0;
+const idleTask=callback=>window.requestIdleCallback?window.requestIdleCallback(callback,{timeout:100}):setTimeout(callback,32);
+function prepareNextRose(){
+ if(motion.matches||document.hidden)return;
+ const next=peekWish(),key=`${next}/${layout.rw<470}`,ticket=++rosePreparation;
+ if(nextRose?.key===key)return;
+ const steps=rosePlanes(next,rose);
+ function advance(){
+  if(ticket!==rosePreparation||document.hidden)return;
+  const result=steps.next();
+  if(result.done)nextRose={key,parts:result.value};else idleTask(advance);
+ }
+ idleTask(advance);
 }
 const bg='#030617',roseBg='#040b24',champagne='#fff0ac',silver='#f3f5ff',ice='#a5f5ff';
 const clamp=x=>Math.max(0,Math.min(1,x));
@@ -520,8 +545,9 @@ function finishWishSwap(){
  wishButton.removeAttribute('aria-busy');
  wishButton.classList.add('settled');
  if(restoreFocus&&phase==='open'&&document.activeElement===document.body)wishButton.focus({preventScroll:true});
- message.textContent='С Новым годом!\n'+wishes[index].join('\n');
- if(phase==='open')draw(1);
+  message.textContent='С Новым годом!\n'+wishes[index].join('\n');
+  if(phase==='open')draw(1);
+  if(phase==='open')prepareNextRose();
 }
 function tickWishSwap(now){
  swapFrame=null;if(document.hidden)return;
@@ -536,30 +562,33 @@ function anotherWish(){
  wishButton.classList.remove('settled');
  const next=takeWish();
  wishSwap={index:next,from:cachedWish(),to:wishTiles(next),restoreFocus:document.activeElement===wishButton};
- wishButton.disabled=true;wishButton.setAttribute('aria-busy','true');swapProgress=0;swapLast=performance.now();
+  wishButton.disabled=true;wishButton.setAttribute('aria-busy','true');swapProgress=0;swapLast=performance.now();
+  prepareNextRose();
  if(motion.matches)finishWishSwap();else swapFrame=requestAnimationFrame(tickWishSwap);
 }
 wishButton.addEventListener('click',e=>{e.stopPropagation();anotherWish()});
 wishButton.addEventListener('animationend',()=>wishButton.classList.remove('settled'));
 for(const event of ['pointerdown','pointerup','pointermove','click','keydown'])wishControls.addEventListener(event,e=>e.stopPropagation());
 function arrange(){
- const mobile=width<=height;
- const rw=mobile?Math.min(width*.99,height*.44):Math.min(width*.5,height*.82);
- const tw=mobile?Math.min(width*.91,height*.59):Math.min(width*.44,height*.73);
- const font=mobile?Math.min(width*.041,height*.024,26):Math.min(width*.0155,height*.026,30);
- const fs=mobile?Math.max(12,font):Math.max(Math.min(width*.026,11),font);
- const small=mobile?Math.max(11,Math.min(16,width*.01)):Math.max(11,Math.min(width*.01,16));
- const th=tw*600/1440,space=small*(mobile?1:1.6),gap=height*.016;
+  const w=width-safeInsets.left-safeInsets.right,h=height-safeInsets.top-safeInsets.bottom;
+  const mobile=w<=h;
+  const rw=mobile?Math.min(w*.99,h*.44):Math.min(w*.5,h*.82);
+  const tw=mobile?Math.min(w*.91,h*.59):Math.min(w*.44,h*.73);
+  const font=mobile?Math.min(w*.041,h*.024,26):Math.min(w*.0155,h*.026,30);
+  const fs=mobile?Math.max(12,font):Math.max(Math.min(w*.026,11),font);
+  const small=mobile?Math.max(11,Math.min(16,w*.01)):Math.max(11,Math.min(w*.01,16));
+  const th=tw*600/1440,space=small*(mobile?1:1.6),gap=h*.016;
  const textHeight=th+fs*((mobile?1.1:1.5)+3.1)+space+small*1.2;
- const ry=mobile?(height-rw*7/6-gap-textHeight)/2:(height-rw*7/6)/2;
- const ty=mobile?ry+rw*7/6+gap:(height-textHeight)/2;
- const tx=mobile?(width-tw)/2:(width-tw-rw)/2;
- layout={rw,tw,rx:mobile?(width-rw)/2:tx+tw,ry,tx,ty,fs,small,
+  const ry=safeInsets.top+(mobile?(h-rw*7/6-gap-textHeight)/2:(h-rw*7/6)/2);
+  const ty=mobile?ry+rw*7/6+gap:safeInsets.top+(h-textHeight)/2;
+  const tx=safeInsets.left+(mobile?(w-tw)/2:(w-tw-rw)/2);
+  layout={rw,tw,rx:mobile?safeInsets.left+(w-rw)/2:tx+tw,ry,tx,ty,fs,small,
   hy:ty+textHeight-small*1.2,wy:ty+th+fs*(mobile?1.875:2.275)};
 }
 function clear(){
-  inkDirty=true;
-  wakeLiving();
+   inkDirty=true;
+   lightDirty=true;
+   if(touchField.power>0||touchField.target>0||waves.length||sparks.length)wakeLiving();
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
 }
 function plane(p,x,y,sx,sy,angle=0){
@@ -605,25 +634,34 @@ function title(t){
  let intro,introStats;
   function prepareIntroduction(){
   const preparedAt=performance.now();
-  const source=layer(width,height,dpr,true),target=layer(width,height,dpr,true);
+   const source=layer(width,height,dpr),target=layer(width,height,dpr);
   flower();target.drawImage(scene,0,0,width,height);
   clear();
   const rw=Math.min(width*.96,height*.88*6/7),scale=rw/720;
   ctx.save();ctx.translate((width-rw)/2,(height-rw*7/6)/2);ctx.scale(scale,scale);
   foliage(1);petals(1);ctx.restore();source.drawImage(scene,0,0,width,height);
   // Read each portrait once. The animation only blits cached tiles and glyphs.
-  function points(p){
-   const data=p.getImageData(0,0,p.canvas.width,p.canvas.height).data,result=[];
-   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const k=4*(Math.floor(y*dpr)*p.canvas.width+Math.floor(x*dpr));
-    if(data[k+3]>30&&Math.max(data[k],data[k+1],data[k+2])>45)result.push(y*width+x);
+   function occupancy(p){
+    const data=p.getImageData(0,0,p.canvas.width,p.canvas.height).data,stride=width+1;
+    const sums=new Uint32Array(stride*(height+1));
+    for(let y=0;y<height;y++){
+     let row=0;const base=(y+1)*stride,above=y*stride,pixelRow=Math.floor(y*dpr)*p.canvas.width;
+     for(let x=0;x<width;x++){
+      const k=4*(pixelRow+Math.floor(x*dpr));
+      if(data[k+3]>30&&Math.max(data[k],data[k+1],data[k+2])>45)row++;
+      sums[base+x+1]=sums[above+x+1]+row;
+     }
+    }
+    return sums;
    }
-   return result;
-  }
-   const from=points(source),to=points(target),budget=width<600?1800:2800;
-  function tiles(points,size){
-   const cols=Math.ceil(width/size),keys=new Set(points.map(v=>Math.floor(Math.floor(v/width)/size)*cols+Math.floor(v%width/size)));
-   return [...keys].map(key=>{
+   const from=occupancy(source),to=occupancy(target),budget=width<600?1800:2800;
+   function tiles(sums,size){
+    const cols=Math.ceil(width/size),rows=Math.ceil(height/size),keys=[];
+    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+     const stride=width+1,x=col*size,y=row*size,right=Math.min(width,x+size),bottom=Math.min(height,y+size);
+     if(sums[bottom*stride+right]-sums[y*stride+right]-sums[bottom*stride+x]+sums[y*stride+x])keys.push(row*cols+col);
+    }
+    return keys.map(key=>{
     const x=key%cols*size,y=Math.floor(key/cols)*size;
     return {x,y,w:Math.min(size,width-x),h:Math.min(size,height-y),angle:Math.atan2(y-height/2,x-width/2),r:Math.hypot(x-width/2,y-height/2)};
    }).sort((a,b)=>a.angle-b.angle||a.r-b.r);
@@ -730,8 +768,11 @@ let gasImage,gasPixels,gasBuffer,gasTouched,gasCount=0;
 // Bound the fill-rate on small HiDPI screens without freezing any layer.
 const particleBudget=innerWidth<600||navigator.hardwareConcurrency<4?.78:1;
 const bands=[],infall=[];
-function prepareStream(){
- streamKey=`${width}/${height}/${dpr}/${index}`;
+let tintPreparation=null;
+function prepareStream(defer=false){
+ const key=`${width}/${height}/${dpr}/${index}`;
+ if(tintPreparation?.key===key){finishStreamTints();return}
+ streamKey=key;
  const {rx,ry,rw,tx,ty,tw,fs,wy,hy,small}=layout;
  const cells=new Map(),dx=rw<470?10:8,dy=dx+2;
  stream=[];
@@ -773,12 +814,24 @@ function prepareStream(){
     stamp(note,small*(i+.5),small,ch,'#bfb9aa');
   add(note,small*2*i,0,small*2,small*4,tx+tw/2+(i-(prompt.length-1)/2)*spacing,hy+small*.6,small,small*2);
   });
-  prepareStreamTints();
+  const job=tintPreparation={key,steps:streamTintSteps()};
+  if(!defer){finishStreamTints();return}
+  function advance(){
+   if(tintPreparation!==job||document.hidden)return;
+   if(job.steps.next().done)tintPreparation=null;else idleTask(advance);
+  }
+  idleTask(advance);
 }
-function prepareStreamTints(){
+function finishStreamTints(){
+ if(!tintPreparation)return;
+ const job=tintPreparation;while(!job.steps.next().done){}
+ if(tintPreparation===job)tintPreparation=null;
+}
+function* streamTintSteps(){
  // Temperature variants share exact coverage. Rasterize these tiny cells in
  // one CPU upload, as with the gas, rather than thousands of canvas blits.
  const aw=1024,matte=[4,11,36],resolution=Math.min(width<600?1.5:.85,dpr);let x=2,y=2,rowH=0,total=0;
+  let completed=0;
   for(const c of stream){
    c.pw=Math.max(2,Math.ceil(c.w*resolution));c.ph=Math.max(2,Math.ceil(c.h*resolution));
    if(x+c.pw+2>aw){x=2;y+=rowH+4;rowH=0}
@@ -814,8 +867,9 @@ function prepareStreamTints(){
     const b=Math.round(mix(pixels[k+2],255,u)*coverage);
     colors[level*total+offset]=(r|(g<<8)|(b<<16)|(a<<24))>>>0;
    }
+   }
+   if(++completed%64===0)yield;
   }
- }
  const frame=layer(width,height,resolution,true),w=frame.canvas.width,h=frame.canvas.height;
  const output=frame.createImageData(w,h);
  streamTints={colors,maps,total,levels:17,resolution,frame,output,w,h,
@@ -881,17 +935,20 @@ function cosmos(){
    // A single ImageData upload replaces thousands of tiny canvas draw calls.
    // Gas trajectories remain live; no animation frames or disc planes are baked.
   for(let row=0;row<3;row++)for(let level=0;level<7;level++)for(let i=0;i<6;i++){
-   const size=Math.round((8+4*level)*gasResolution),variants=[],p=layer(size,size,1,true);
+   const size=Math.round((8+4*level)*gasResolution),variants=[],p=layer(size,size*gasLightLevels,1,true);
+   // Batch all luminance variants into one readback. Canvas retains the exact
+   // original alpha/colour rounding; 126 reads replace 6048 tiny GPU/CPU fences.
    for(let light=0;light<gasLightLevels;light++){
-    p.clearRect(0,0,size,size);
-    // Finer luminance steps in the dim dust preserve gentle fade-in/out.
     p.globalAlpha=((light+1)/gasLightLevels)**2;
-    p.drawImage(atlas.canvas,i*30,row*30,30,30,0,0,size,size);
-    const pixels=p.getImageData(0,0,size,size).data,offsets=[],colors=[];
-    for(let k=0;k<pixels.length;k+=4){
-     const alpha=pixels[k+3];if(!alpha)continue;
-     const v=alpha/255;
-     offsets.push(Math.floor(k/4/size)*gasWidth+k/4%size);
+    p.drawImage(atlas.canvas,i*30,row*30,30,30,0,light*size,size,size);
+   }
+   const pixels=p.getImageData(0,0,size,size*gasLightLevels).data;
+    for(let light=0;light<gasLightLevels;light++){
+     const offsets=[],colors=[],base=light*size*size*4;
+     for(let cell=0;cell<size*size;cell++){
+      const k=base+cell*4,alpha=pixels[k+3];if(!alpha)continue;
+      const v=alpha/255;
+      offsets.push(Math.floor(cell/size)*gasWidth+cell%size);
      colors.push((Math.round(pixels[k]*v)|(Math.round(pixels[k+1]*v)<<8)|
       (Math.round(pixels[k+2]*v)<<16)|(alpha<<24))>>>0);
     }
@@ -945,7 +1002,7 @@ function mote(x,y,size,glyph,row,alpha){
     const left=Math.round((x-s/2)*gasResolution)+gasWidth/2;
     const top=Math.round((y-s/2)*gasResolution)+gasHeight/2;
     if(left<0||top<0||left+Math.ceil(s*gasResolution)>=gasWidth||top+Math.ceil(s*gasResolution)>=gasHeight)return;
-   const base=top*gasWidth+left,{offsets,colors}=sprite;
+    const base=top*gasWidth+left,{offsets,colors}=sprite;
    for(let i=0;i<offsets.length;i++){
     const j=base+offsets[i],src=colors[i],dst=gasBuffer[j];
     if(!dst)gasTouched[gasCount++]=j;
@@ -963,7 +1020,7 @@ function uploadGas(){
   gasPixels[j]=((v&255)*f)|(((v>>>8&255)*f)<<8)|
    (((v>>>16&255)*f)<<16)|(alpha<<24);
  }
- gas.putImageData(gasImage,0,0);
+  gas.putImageData(gasImage,0,0);
 }
 function halo(time,opacity,returning){
  for(let i=0;i<infall.length;i++){
@@ -1053,12 +1110,12 @@ function hole(time,a,zoom,returning){
    for(let k=0;k<gasCount;k++){
     const j=gasTouched[k];gasBuffer[j]=0;gasPixels[j]=0;
    }
-   gasCount=0;
+    gasCount=0;
   halo(time,opacity,returning);
   disc(time,opacity,portrait);
   filaments(time,opacity,portrait);
    uploadGas();ctx.globalAlpha=1;
-   show(gas,-gasWidth/gasResolution/2,-gasHeight/gasResolution/2,gasWidth/gasResolution,gasHeight/gasResolution);
+    show(gas,-gasWidth/gasResolution/2,-gasHeight/gasResolution/2,gasWidth/gasResolution,gasHeight/gasResolution);
   // Occlude after drawing the gas: one opaque shadow is much cheaper than
   // clipping thousands of luminous sprites against a curved inverse mask.
      ctx.globalAlpha=opacity;ctx.drawImage(photonRing.canvas,0,0,photonRing.canvas.width,photonRing.canvas.height,-182,-182,364,364);
@@ -1129,7 +1186,9 @@ function emerge(t){
  function changeRose(){
   if(pendingIndex===undefined)return;
   index=pendingIndex;pendingIndex=undefined;
-   rose=paintRose(index,rose);
+    const key=`${index}/${layout.rw<470}`;
+    rose=nextRose?.key===key?nextRose.parts:paintRose(index,rose);
+    nextRose=null;rosePreparation++;
   message.textContent='С Новым годом!\n'+shortWishes[index].join('\n');
  }
  function returnToRose(t){
@@ -1163,7 +1222,8 @@ function label(){
    action.setAttribute('aria-label','Превратить розу в конверт');
   message.textContent='С Новым годом!\n'+shortWishes[index].join('\n');return;
  }
- const open=phase==='open';
+  const open=phase==='open';
+   if(open)prepareNextRose();
    wishControls.hidden=!open;
    hint.textContent=open?'Коснись конверта — закрыть':'Коснись — открыть · проведи — оживи';
   action.setAttribute('aria-label',open?'Закрыть открытку и подготовить новое пожелание':'Открыть новогоднюю открытку');
@@ -1190,15 +1250,14 @@ function animate(now){
   pendingIndex=takeWish();begin('unfolding');return;
  }
   if(phase==='unfolding')changeRose();
-  if(phase==='folding'){stream=null;streamTints=null}
+   if(phase==='folding'){stream=null;streamTints=null;tintPreparation=null}
   phase=phase==='opening'?'open':phase==='folding'?'closed':'rose';
   sceneBackground(phase==='rose'?1:0);
   label();if(phase==='rose')flower();else draw(phase==='open'?1:0);
   if(phase==='rose')intro=null;
-  if(phase==='rose'&&!earlyTap&&!motion.matches){
+   if(phase==='rose'&&!earlyTap&&!motion.matches){
    // Prepare once in an idle resting pose, not on the next interaction frame.
-   const idle=window.requestIdleCallback||((callback)=>setTimeout(callback,0));
-   idle(()=>{if(phase==='rose'&&!motion.matches&&!streamTints)prepareStream()});
+    idleTask(()=>{if(phase==='rose'&&!document.hidden&&!motion.matches&&!streamTints)prepareStream(true)});
   }
  if(earlyTap){earlyTap=false;begin('folding')}
 }
@@ -1250,6 +1309,7 @@ action.addEventListener('keydown',e=>{
  e.preventDefault();if(!e.repeat)activate();
 });
 function resize(){
+   rosePreparation++;nextRose=null;
    if(wishSwap)finishWishSwap();
   const rootStyle=getComputedStyle(document.documentElement);
   for(const side of ['top','right','bottom','left'])safeInsets[side]=parseFloat(rootStyle.getPropertyValue(`--safe-${side}`))||0;
@@ -1265,19 +1325,30 @@ function resize(){
   if(phase==='rose')flower();
   if(phase==='unlocking')introduction(0);
  if(phase==='open'||phase==='closed')draw(phase==='open'?1:0);
+ if(phase==='open'&&!motion.matches)prepareNextRose();
 }
-window.addEventListener('resize',resize);
+let resizeFrame=null;
+function scheduleResize(){
+ if(resizeFrame!==null)return;
+ resizeFrame=requestAnimationFrame(()=>{resizeFrame=null;resize();resizeLiving()});
+}
+window.addEventListener('resize',scheduleResize);
 function sceneBackground(warmth){
  document.body.style.backgroundColor=`rgb(${mix(3,4,warmth)},${mix(6,11,warmth)},${mix(23,36,warmth)})`;
  document.body.style.setProperty('--hint-color',warmth>.5?'#fff0ac':'#c4d5ff');
 }
 const gate=$('#gate'),answer=$('#answer'),gateStatus=$('#gate-status'),gateHint=$('#gate-hint');
 function fitGateViewport(){
- if(!window.visualViewport)return;
- gate.style.setProperty('--gate-height',`${window.visualViewport.height}px`);
+  if(!window.visualViewport)return;
+  const viewport=window.visualViewport;
+  // Do not relayout the form while the user is intentionally pinch-zooming.
+  if(viewport.scale>1.05)return;
+  gate.style.setProperty('--gate-height',`${viewport.height}px`);
+  gate.style.top=`${viewport.offsetTop}px`;
  if(document.activeElement===answer&&!gate.inert)requestAnimationFrame(()=>answer.scrollIntoView({block:'nearest',inline:'nearest'}));
 }
 window.visualViewport?.addEventListener('resize',fitGateViewport);
+window.visualViewport?.addEventListener('scroll',fitGateViewport);
 answer.addEventListener('focus',fitGateViewport);
 fitGateViewport();
 const hintButton=$('#hint-button'),revealButton=$('#reveal-button');
@@ -1323,7 +1394,13 @@ gate.querySelector('form').addEventListener('submit',e=>{
 // is never resampled through a lens, displaced, scaled or replaced by a mesh.
 const liveSurface={raf:null,last:0,frames:0,cpuMs:[],backend:'light-2d'};
 const trail=$('#trail'),pen=trail.getContext('2d');
-const lightCanvas=document.createElement('canvas'),lightPen=lightCanvas.getContext('2d');
+const lightCanvas=document.createElement('canvas'),lightPen=lightCanvas.getContext('2d',{willReadFrequently:true});
+const lightInk=document.createElement('canvas'),lightInkPen=lightInk.getContext('2d',{willReadFrequently:true});
+let lightDirty=true;
+const lightSpot=layer(256,256,1);
+const spotGradient=lightSpot.createRadialGradient(128,128,0,128,128,128);
+spotGradient.addColorStop(0,'#fff');spotGradient.addColorStop(.35,'#ffffff73');spotGradient.addColorStop(1,'#ffffff00');
+lightSpot.fillStyle=spotGradient;lightSpot.fillRect(0,0,256,256);
 const touchField={x:-1000,y:-1000,power:0,target:0,vx:0,vy:0,time:0,id:null};
 const waves=[],sparks=[],gateMarks=[];
 const activePointers=new Set();
@@ -1332,8 +1409,8 @@ let inkDirty=true,inkPixels=null,gateRectsDirty=true,lastSpark=0;
 function resizeLiving(){
  const scale=Math.min(2,devicePixelRatio);
  trail.width=scene.width;trail.height=scene.height;
- // One local patch fits the largest 0.9-second ring, even at the capped DPR.
- lightCanvas.width=lightCanvas.height=Math.ceil(350*scale);
+  lightCanvas.width=Math.min(scene.width,Math.ceil(350*scale));lightCanvas.height=Math.min(scene.height,Math.ceil(350*scale));
+  lightInk.width=scene.width;lightInk.height=scene.height;lightDirty=true;
  inkMap.width=Math.ceil(width/18);inkMap.height=Math.ceil(height/18);inkDirty=true;inkPixels=null;
  pen.setTransform(scale,0,0,scale,0,0);pen.font=`normal 13px ${face}`;
  gateRectsDirty=true;resetField();wakeLiving();
@@ -1372,28 +1449,47 @@ function lightAt(x,y,now){
  return value;
 }
 function presentLight(now){
- const p=lightPen;
- const f=touchField,reach=coarse.matches?68:80;
- function spot(x,y,r,alpha,ring=0,angle=0,stretch=1){
-  if(alpha<.002)return;
-  const extent=(r+ring)*stretch;
-  const left=Math.max(0,Math.floor((x-extent)*dpr)),top=Math.max(0,Math.floor((y-extent)*dpr));
-  const w=Math.min(scene.width,Math.ceil((x+extent)*dpr))-left,h=Math.min(scene.height,Math.ceil((y+extent)*dpr))-top;
-  if(w<=0||h<=0)return;
-  p.resetTransform();p.clearRect(0,0,lightCanvas.width,lightCanvas.height);
-  p.setTransform(dpr,0,0,dpr,-left,-top);p.globalCompositeOperation='source-over';
-  p.translate(x,y);p.rotate(angle);p.scale(stretch,1/stretch);
-  const gradient=p.createRadialGradient(0,0,ring?Math.max(0,r-ring):0,0,0,r+ring);
-  if(ring){gradient.addColorStop(0,'transparent');gradient.addColorStop(.5,`rgba(255,255,255,${alpha})`);gradient.addColorStop(1,'transparent')}
-  else{gradient.addColorStop(0,`rgba(255,255,255,${alpha})`);gradient.addColorStop(.35,`rgba(255,255,255,${alpha*.45})`);gradient.addColorStop(1,'transparent')}
-  p.fillStyle=gradient;p.fillRect(-r-ring,-r-ring,2*(r+ring),2*(r+ring));
-  // Copy only this small ink patch, pixel-for-pixel, into its opacity mask.
-  p.resetTransform();p.globalCompositeOperation='source-in';p.drawImage(scene,left,top,w,h,0,0,w,h);
+  const p=lightPen;
+  const f=touchField,reach=coarse.matches?68:80;
+  const resting=['rose','closed','open'].includes(phase)&&!wishSwap;
+  if(resting&&lightDirty){
+   lightInkPen.clearRect(0,0,lightInk.width,lightInk.height);lightInkPen.drawImage(scene,0,0);lightDirty=false;
+  }
+  const source=resting?lightInk:scene;
+  let left=scene.width,top=scene.height,right=0,bottom=0;
+  function bounds(x,y,extent){
+   left=Math.min(left,Math.max(0,Math.floor((x-extent)*dpr)));top=Math.min(top,Math.max(0,Math.floor((y-extent)*dpr)));
+   right=Math.max(right,Math.min(scene.width,Math.ceil((x+extent)*dpr)));bottom=Math.max(bottom,Math.min(scene.height,Math.ceil((y+extent)*dpr)));
+  }
+  const speed=Math.hypot(f.vx,f.vy),angle=Math.atan2(f.vy,f.vx),stretch=1+Math.min(.45,speed*.0006);
+  if(f.power*.4>=.002)bounds(f.x-f.vx*.012,f.y-f.vy*.012,reach*stretch);
+  for(const wave of waves)bounds(wave.x,wave.y,(now-wave.time)/1000*170+10);
+  const w=right-left,h=bottom-top;if(w<=0||h<=0)return;
+  // Grow a bounded scratch patch only when a gesture first needs more room.
+  // Keep the original-resolution ink separate from the smooth light mask.
+  if(w>lightCanvas.width)lightCanvas.width=Math.min(scene.width,Math.ceil(w/128)*128);
+  if(h>lightCanvas.height)lightCanvas.height=Math.min(scene.height,Math.ceil(h/128)*128);
+  p.resetTransform();p.globalCompositeOperation='source-over';p.globalAlpha=1;p.clearRect(0,0,lightCanvas.width,lightCanvas.height);
+  function spot(x,y,r,alpha,ring=0,angle=0,stretch=1){
+   if(alpha<.002)return;
+   const extent=(r+ring)*stretch;
+   const l=Math.max(0,Math.floor((x-extent)*dpr)),t=Math.max(0,Math.floor((y-extent)*dpr));
+   const r0=Math.min(scene.width,Math.ceil((x+extent)*dpr)),b=Math.min(scene.height,Math.ceil((y+extent)*dpr));
+   if(r0<=l||b<=t)return;
+   p.setTransform(dpr,0,0,dpr,-left,-top);p.globalCompositeOperation='lighter';
+   p.translate(x,y);p.rotate(angle);p.scale(stretch,1/stretch);
+   p.globalAlpha=alpha;
+   if(!ring)p.drawImage(lightSpot.canvas,-r,-r,2*r,2*r);
+   else{
+    const gradient=p.createRadialGradient(0,0,Math.max(0,r-ring),0,0,r+ring);
+    gradient.addColorStop(0,'transparent');gradient.addColorStop(.5,'white');gradient.addColorStop(1,'transparent');
+    p.fillStyle=gradient;p.fillRect(-r-ring,-r-ring,2*(r+ring),2*(r+ring));
+   }
+  }
+  spot(f.x-f.vx*.012,f.y-f.vy*.012,reach,f.power*.4,0,angle,stretch);
+  for(const w of waves){const age=(now-w.time)/1000;spot(w.x,w.y,age*170,.3*Math.max(0,1-age/.9)*w.strength,10)}
+  p.resetTransform();p.globalAlpha=1;p.globalCompositeOperation='source-in';p.drawImage(source,left,top,w,h,0,0,w,h);
   pen.save();pen.resetTransform();pen.globalCompositeOperation='lighter';pen.drawImage(lightCanvas,0,0,w,h,left,top,w,h);pen.restore();
- }
- const speed=Math.hypot(f.vx,f.vy),angle=Math.atan2(f.vy,f.vx);
- spot(f.x-f.vx*.012,f.y-f.vy*.012,reach,f.power*.4,0,angle,1+Math.min(.45,speed*.0006));
- for(const w of waves){const age=(now-w.time)/1000;spot(w.x,w.y,age*170,.3*Math.max(0,1-age/.9)*w.strength,10)}
 }
 function wakeLiving(){if(liveSurface.raf===null&&!document.hidden)liveSurface.raf=requestAnimationFrame(liveTick)}
 function liveTick(now){
@@ -1412,7 +1508,8 @@ function liveTick(now){
   for(const m of gateMarks){
    if(!m.visible)continue;
     const light=lightAt(m.x,m.y,now);
-    m.element.style.filter=light>.003?`brightness(${(1+light).toFixed(3)})`:'';
+     const filter=light>.003?`brightness(${(1+light).toFixed(3)})`:'';
+     if(m.filter!==filter){m.element.style.filter=filter;m.filter=filter}
    }
   }else if(f.power>0||waves.length)presentLight(now);
  for(const s of sparks){
@@ -1503,10 +1600,9 @@ document.addEventListener('pointerup',releaseField,{capture:true,passive:true});
 document.addEventListener('pointercancel',releaseField,{capture:true,passive:true});
 document.documentElement.addEventListener('pointerleave',()=>{resetField();wakeLiving()});
 window.addEventListener('blur',()=>{resetField();wakeLiving()});
-window.addEventListener('resize',resizeLiving);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
-  else{lastFrame=performance.now();liveSurface.last=0;if(wishSwap){swapLast=performance.now();swapFrame=requestAnimationFrame(tickWishSwap)}if(!['gate','rose','closed','open'].includes(phase))phaseFrame=requestAnimationFrame(animate);wakeLiving()}
+   if(document.hidden){rosePreparation++;if(phase==='rose')tintPreparation=null;if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
+   else{lastFrame=performance.now();liveSurface.last=0;if(wishSwap){swapLast=performance.now();swapFrame=requestAnimationFrame(tickWishSwap)}if(!['gate','rose','closed','open'].includes(phase))phaseFrame=requestAnimationFrame(animate);if(phase==='open'&&!motion.matches)prepareNextRose();if(phase==='rose'&&!streamTints&&!motion.matches)prepareStream(true);wakeLiving()}
 });
 motion.addEventListener('change',()=>{
   resetField();touchField.power=0;
