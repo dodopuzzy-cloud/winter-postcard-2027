@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MQ8ob+thzQ3ImnTojRVi3oGKaCkllhv+owcBeRmDp0M='; script-src-attr 'none'; style-src 'sha256-TZpMBdRwgdMgynv4egdSXybEP4Fz1WSkOfsv8CgVzMc='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-twiZyhTlrdvv9wOvIrrgIeiaKNGFNh45Fcedg8hFdbg='; script-src-attr 'none'; style-src 'sha256-3ddeaRcyMSUb5tnkpHStoEGWzH86onkuUfCkapACE/w='; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'none'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; upgrade-insecure-requests">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
@@ -54,6 +54,12 @@ canvas{display:block;width:100%;height:100%}
 #trail{position:fixed;inset:0;z-index:3;pointer-events:none}
 .living-mark{display:inline-block}
 #scene-action{position:absolute;inset:0;outline:none}
+#tree-controls{position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:0;width:100%;text-align:center;cursor:default;color:#b8cfc8;font:11px/1.6 var(--face);pointer-events:none}
+#tree-controls p{margin:0 0 3px}
+#tree-continue{pointer-events:auto;min-height:44px;padding:8px 20px;border:1px solid #8e805855;background:#060e1dde;color:#ffe1a3;font:13px/1.5 var(--face);touch-action:manipulation}
+main.inspecting{cursor:grab}
+main.inspecting:active{cursor:grabbing}
+@media(max-height:420px){#tree-controls{left:auto;right:10px;width:160px;bottom:12px}#tree-controls p{font-size:10px}}
 #wish-controls{position:absolute;left:0;width:100%;display:flex;justify-content:center;cursor:default}
 #another-wish{min-height:44px;padding:8px 14px;border:0;border-radius:0;background:transparent;color:#fff0ac;font:13px/1.5 var(--face);cursor:pointer;touch-action:manipulation}
 #another-wish:hover{color:#fff9df;text-shadow:0 0 8px #e5ca8e80}
@@ -110,6 +116,7 @@ small{position:absolute;width:100%;text-align:center;font:normal 12px/1.6 monosp
   <canvas id="scene" aria-hidden="true"></canvas>
   <div id="scene-action" role="button" tabindex="0" aria-label="Превратить розу в конверт"></div>
   <div id="wish-controls" hidden><button id="another-wish" type="button">[ Ещё пожелание ]</button></div>
+  <div id="tree-controls" hidden><p id="tree-instructions">Проведи, чтобы повернуть<br>или нажми ← →</p><button id="tree-continue" type="button">[ К письму ]</button></div>
  <small aria-hidden="true"></small>
 </main>
 <div id="message" aria-live="polite" aria-atomic="true"></div>
@@ -846,7 +853,9 @@ function prepareStream(){
 // Projection, luminance and fixed depth buckets are updated in O(n) each frame.
 // Only the artwork has an adaptive detail budget; letters keep their own DPR.
 let treeArt=null;
-const treeTiming={assemblyEnd:4300,turnEnd:11500,end:14500,omega:tau/3600};
+ const treeTiming={assemblyEnd:4300,turnEnd:11500,end:14500,omega:tau/3600};
+ const treeControls=$('#tree-controls'),treeContinue=$('#tree-continue');
+ const treeView={offset:0,velocity:0,raf:null,last:0};
 function prepareTreeArt(){
  const began=performance.now();
  atlas=layer(180,90,1);atlas.font=`normal 17px ${face}`;
@@ -854,7 +863,7 @@ function prepareTreeArt(){
  const marks='/\\|x+*:.o#-=<>^~',cell=24,levels=6,depths=5;
  const glyphAtlas=layer(marks.length*cell,4*depths*levels*cell,1);
  glyphAtlas.font=`bold 17px ${face}`;
- const colors=[[26,138,99],[255,211,119],[246,75,98],[189,239,255]];
+  const colors=[[42,133,92],[255,211,119],[221,47,67],[189,219,231]];
  for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
   const gain=kind===0?.40+depth*.15:.43+depth*.142;
   const rgb=colors[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1))));
@@ -869,40 +878,62 @@ function prepareTreeArt(){
  const points=[];
  const add=(x,h,z,kind,ch,size=1)=>points.push([x,h-.5,z,kind,marks.indexOf(ch),size]);
  const detail=innerWidth<600?.82:1;
- for(let tier=0;tier<19;tier++){
-  const branches=Math.round((10+tier*.8)*detail),base=.075+tier*.049;
-  for(let branch=0;branch<branches;branch++)for(let j=0;j<24;j++){
-   const seed=tier*1301+branch*97+j*13,shell=Math.floor(j/12);
-   const f=(j%6+.65)/6,side=j%12<6?-1:1;
-   const angle=branch*tau/branches+tier*2.399963+.075*side*(1-f)+shell*.22;
-   const radius=(.015+.252*base)*(.90+.10*noise(seed-j*13))*f*(shell?.83:1);
-   const h=base-.026*(1-f)+.023*f**3+shell*.021+(noise(seed)-.5)*.010;
-   add(Math.sin(angle)*radius,h,Math.cos(angle)*radius,0,j%3===0?'x':side<0?'/':'\\',.98+noise(seed)*.30);
+  const boughs=[];
+  // Each rachis bears paired, swept side shoots. Their needles droop below
+  // the woody axis; the upturned terminal tips break the silhouette.
+  for(let tier=0;tier<23;tier++){
+   const base=.045+tier*.041,branches=Math.round((7+tier*.50)*detail),ring=[];
+   for(let branch=0;branch<branches;branch++){
+    const seed=tier*1301+branch*97,a=branch*tau/branches+tier*2.399963+(noise(seed+7)-.5)*.16;
+    const length=(.012+.248*base)*(.87+.13*noise(seed));
+    const point=(f,side=0,s=0)=>{
+     const radial=length*f-side*s*.010;
+     const tangent=side*length*.30*s*(1-.48*f);
+     return [Math.sin(a)*radial+Math.cos(a)*tangent,base-.024+.042*f*f-.014*f**6+.022*s+(noise(seed+1)-.5)*.015*f,Math.cos(a)*radial-Math.sin(a)*tangent];
+    };
+    const tip=point(.96);ring.push({a,tip,point});
+    for(let j=1;j<=7;j++){
+     const f=j/7;
+     add(...point(f),0,j%2?'/':'\\',.75);
+     for(const side of [-1,1])for(let shoot=1;shoot<=2;shoot++){
+      const s=shoot/2,p=point(f,side,s);
+      add(...p,0,side<0?'/':'\\',.84+.18*noise(seed+j));
+      if(shoot<2)add(p[0]+Math.sin(a+side*.8)*length*.055,p[1]+.009,p[2]+Math.cos(a+side*.8)*length*.055,0,side<0?'\\':'/',.72);
+     }
+    }
+    // Small lamps really sit on the branch tips, not on a larger cone.
+    if((branch+tier)%2===0)add(...point(.91),1,(branch+tier)%7?'+':'*',.66);
+    if(tier>2)add(...point(.69,(branch+tier)%2?1:-1,.85),1,'.',.72);
+   }
+   boughs.push(ring);
+   // Recessed, irregular core leaves dark gaps between the sprays.
+   for(let j=0;j<Math.round((18+tier*3)*detail);j++){
+    const seed=tier*1789+j*53,a=j*2.399963+tier,r=(.010+.187*base)*Math.sqrt(noise(seed));
+    add(Math.sin(a)*r,base+(noise(seed+17)-.5)*.046,Math.cos(a)*r,0,'x|/\\'[j%4],.87);
+   }
   }
-  // Interior needles give each tier body, while the swept boughs above keep
-  // a deliberately irregular, branch-shaped silhouette instead of a cone.
-  for(let j=0;j<Math.round((26+tier*12)*detail);j++){
-   const seed=tier*1789+j*53,angle=j*2.399963+tier,r=(.014+.238*base)*Math.sqrt(noise(seed));
-   add(Math.sin(angle)*r,base+(noise(seed+17)-.5)*.037,Math.cos(angle)*r,0,'x+|#'[j%4],.90);
+  // Four broken, diagonal swags follow actual bough anchors. Short sagging
+  // spans stay inside the foliage envelope; no independent circular hoops.
+  for(let strand=0;strand<4;strand++){
+   let previous=null;
+   for(let tier=3;tier<23;tier++){
+    const ring=boughs[tier],wanted=strand*tau/4+tier*.31;
+    const anchor=ring.reduce((best,b)=>Math.cos(b.a-wanted)>Math.cos(best.a-wanted)?b:best).tip;
+    if(previous){
+     for(let j=0;j<8;j++){
+      const t=j/8,sag=Math.sin(t*Math.PI)*.009;
+      add(mix(previous[0],anchor[0],t)*.97,mix(previous[1],anchor[1],t)+sag,mix(previous[2],anchor[2],t)*.97,1,j%3?'.':'+',j%3?.55:.72);
+     }
+    }
+    previous=anchor;
+   }
   }
- }
- // Nearly horizontal necklaces sag between branches around the entire tree.
- for(let tier=0;tier<6;tier++)for(let j=0;j<Math.round((66+tier*22)*detail);j++){
-  const count=Math.round((66+tier*22)*detail),a=j*tau/count+tier*.51;
-  const h=.16+tier*.16+.018*(1-Math.cos(a*5)),r=.018+.255*h;
-  add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%7?'o':'*',j%7?.90:1.25);
- }
- // A sparse canopy of fine light strings, wider than the actual fir.
- for(let cable=0;cable<26;cable++)for(let j=0;j<91;j++){
-  const h=-.055+j/90*1.09,a=cable*tau/26+.16;
-  const r=.447*((h+.055)/1.09)**.94;
-  add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%7?'|':'+',j%7?.76:.97);
- }
  // Hanging ruby drops and open golden diamonds, built in tangent planes.
  for(let tier=0;tier<5;tier++){
-  const h=.23+tier*.16,count=4+tier;
-  for(let ornament=0;ornament<count;ornament++){
-   const a=ornament*tau/count+tier*.73,r=.024+.252*h;
+   const ring=boughs[5+tier*4],count=Math.min(4+tier,ring.length);
+   for(let ornament=0;ornament<count;ornament++){
+    const anchor=ring[Math.floor(ornament*ring.length/count)],a=anchor.a;
+    const r=Math.hypot(anchor.tip[0],anchor.tip[2])*.96,h=anchor.tip[1]+.022;
    const gold=(ornament+tier)%3===0;
    for(let j=0;j<20;j++){
     const u=j/20,theta=u*tau,dx=.021*Math.sin(theta)*(.72+.28*(1-Math.cos(theta))/2);
@@ -925,7 +956,55 @@ function prepareTreeArt(){
   const h=-.088+j/77*.15,a=j*2.399963,r=.020*Math.sin(j/77*Math.PI)**1.7;
   add(Math.cos(a)*r,h,Math.sin(a)*r,3,j%7===0?'*':j%2?'|':'+',1.08);
  }
- for(let j=0;j<17;j++)add(0,-.055+j/16*.12,0,1,'|',.85);
+  for(let j=0;j<17;j++)add(0,-.055+j/16*.12,0,1,'|',.85);
+  const worldStart=points.length;
+  // The snowy square and its objects belong to the world, not the turntable.
+  // All are sparse XYZ glyphs and share the same projection and depth buckets.
+  for(let j=0;j<480;j++){
+   const x=(noise(j*37)-.5)*.88,z=(noise(j*51+3)-.5)*.60;
+   if(Math.abs(x)<.18&&z<.12)continue;
+   add(x,1.028+noise(j*17)*.018,z,3,j%9?'.':'~',.56+noise(j)*.3);
+  }
+  const line=(p,q,kind,ch='-',spacing=.009,size=.8)=>{
+   const count=Math.max(2,Math.ceil(Math.hypot(...p.map((v,i)=>v-q[i]))/spacing));
+   for(let j=0;j<=count;j++)add(...p.map((v,i)=>mix(v,q[i],j/count)),kind,ch,size);
+  };
+  function parcel(x,z,w,h,kind){
+   const y=1.03,depth=w*.7;
+   for(let row=0;row<Math.ceil(h/.009);row++)for(let col=0;col<Math.ceil(w/.009);col++){
+    const xx=x-w/2+col*.009,yy=y-row*.009;
+    add(xx,yy,z,kind,col%4?'#':':',.72);
+   }
+   for(let j=0;j<5;j++)line([x-w/2,y-h+j*.002,z],[x-w/2,y-h+j*.002,z-depth],kind,'/',.008,.72);
+   line([x-w/2,y-h,z-depth],[x+w/2,y-h,z-depth],kind);
+   line([x+w/2,y-h,z-depth],[x+w/2,y,z-depth],kind,'|');
+   line([x,y,z+.003],[x,y-h,z+.003],1,'|',.007,.78);
+   line([x-w/2,y-h*.50,z+.004],[x+w/2,y-h*.50,z+.004],1,'-',.007,.78);
+   line([x,y-h,z],[x,y-h,z-depth],1,'/',.007,.78);
+   for(let j=0;j<20;j++){const a=j*tau/20;add(x+Math.sin(a)*w*.25,y-h-.012-Math.abs(Math.sin(a))*.012,z-depth*.45+Math.sin(2*a)*w*.12,1,j%2?'/':'\\',.77)}
+  }
+  parcel(-.275,.16,.105,.080,2);parcel(-.20,.22,.072,.057,3);parcel(.265,.10,.082,.103,2);
+  for(const x of [-.36,.36]){
+   const z=.015;
+   for(let j=0;j<8;j++)line([x-.025,1.02-j*.011,z],[x+.025,1.02-j*.011,z],j<2?3:1,j<2?'=':'.',.009,.68);
+   for(const side of [-1,1])line([x+side*.026,1.02,z+.004],[x+side*.026,.94,z+.004],1,'|',.009,.72);
+   line([x,.999,z+.006],[x,.958,z+.006],1,':',.007,.88);
+   add(x,.950,z+.007,1,'+',1.05);
+   line([x-.035,.937,z],[x,.916,z],3,'/',.008,.72);line([x,.916,z],[x+.035,.937,z],3,'\\',.008,.72);
+  }
+  // Open, widely spaced canopy strands terminate at tiny perimeter stakes.
+  for(let cable=0;cable<12;cable++){
+   const a=cable*tau/12+.13;
+   for(let j=0;j<47;j++){
+    const f=j/46,h=-.055+f*1.09,r=.415*f;
+    add(Math.sin(a)*r,h,Math.cos(a)*r,1,j%4?'.':'+',j%4?.40:.56);
+   }
+   line([Math.sin(a)*.415,1.03,Math.cos(a)*.415],[Math.sin(a)*.415,.99,Math.cos(a)*.415],3,'|',.011,.60);
+  }
+  for(let j=0;j<48;j++){
+   const x=(noise(j*317)-.5)*.92,h=-.03+noise(j*59)*1.06,z=-.35+noise(j*81)*.55;
+   if(Math.abs(x)>.15+.22*h)add(x,h,z,3,j%11?'.':'+',.43);
+  }
  const n=points.length,model=new Float32Array(n*6),projected=new Float32Array(n*8);
  points.forEach((p,i)=>model.set(p,i*6));
  const mail=new Float32Array(n*4),order=Uint32Array.from({length:n},(_,i)=>i);
@@ -938,7 +1017,7 @@ function prepareTreeArt(){
   const cols=baseCols+(row<extra?1:0);
   for(let col=0;col<cols;col++)mail.set([col*810/cols,row*533/rows,810/cols,533/rows],order[k++]*4);
  }
-  treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,
+  treeArt={n,model,projected,mail,glyphAtlas,cell,levels,depths,marks,worldStart,
    head:new Int32Array(48),next:new Int32Array(n),detail:1,slow:0,setupMs:performance.now()-began};
   prepareTreeMasks(treeArt);
  }
@@ -963,7 +1042,7 @@ function prepareTreeMasks(a){
   masks.push({size,offsets:Uint16Array.from(offsets),alpha:Uint8Array.from(alpha)});
  }
  const colors=new Uint32Array(4*depths*levels*256),straight=new Uint8Array(65536);
- const palette=[[26,138,99],[255,211,119],[246,75,98],[189,239,255]];
+  const palette=[[42,133,92],[255,211,119],[221,47,67],[189,219,231]];
  for(let kind=0;kind<4;kind++)for(let depth=0;depth<depths;depth++)for(let heat=0;heat<levels;heat++){
   const gain=kind===0?.40+depth*.15:.43+depth*.142;
   const rgb=palette[kind].map(v=>Math.round(mix(v*gain,247,heat/(levels-1)))),row=(kind*depths+depth)*levels+heat;
@@ -1035,7 +1114,7 @@ function uploadTree(a,r){
 }
 function treePose(){
  const w=width-safeInsets.left-safeInsets.right,h=height-safeInsets.top-safeInsets.bottom;
- const size=Math.min(h*.78,w*1.04),cx=safeInsets.left+w/2,cy=safeInsets.top+h*.51;
+  const size=Math.min(h*.72,w*.98),cx=safeInsets.left+w/2,cy=safeInsets.top+h*.46;
  return {size,cx,cy};
 }
 function treeAngle(ms){
@@ -1066,7 +1145,7 @@ function departingRose(ms){
 function evergreen(ms){
  const began=performance.now(),a=treeArt;if(!a)return;
  const {n,model,projected,mail,head,next,cell,levels,depths}=a,{size,cx,cy}=treePose();
- const angle=treeAngle(ms),cos=Math.cos(angle),sin=Math.sin(angle);
+  const angle=treeAngle(Math.min(ms,treeTiming.turnEnd))+treeView.offset,cos=Math.cos(angle),sin=Math.sin(angle);
  const morph=clamp((ms-treeTiming.turnEnd)/(treeTiming.end-treeTiming.turnEnd-100));
  ctx.save();const {scale,top}=frame(0);ctx.restore();hint.style.opacity=0;
   const left=safeInsets.left+(width-safeInsets.left-safeInsets.right)/2-405*scale;
@@ -1079,7 +1158,8 @@ function evergreen(ms){
   const arriving=clamp((ms-700-h*2800-seed*150)/650);
   if(arriving<=0)continue;
   const settle=1-(1-arriving)**3;
-  const x=model[k]*cos+model[k+2]*sin,z=model[k+2]*cos-model[k]*sin;
+   const world=i>=a.worldStart;
+   const x=world?model[k]:model[k]*cos+model[k+2]*sin,z=world?model[k+2]:model[k+2]*cos-model[k]*sin;
   const perspective=2.1/(2.1-z),px=cx+x*size*perspective,py=cy+(model[k+1]-.115*z)*size*perspective;
   const spawnX=px+(seed-.5)*size*.58,spawnY=cy+(model[k+1]-.24)*size;
   let screenX=mix(spawnX,px,settle),screenY=mix(spawnY,py,settle);
@@ -1093,9 +1173,9 @@ function evergreen(ms){
   // Approximate the dense, tiered needle volume analytically. Far baubles
   // and back canopy strings disappear behind the crown, rather than shining
   // through a transparent wireframe; interior needles retain deep green fill.
-  const crown=(.015+.252*h)*(.94+.025*Math.sin(h*112));
+   const crown=(.009+.195*h)*(.94+.045*Math.sin(h*153));
   const cover=1-step(.86,1.02,Math.abs(x)/crown),front=Math.sqrt(Math.max(0,crown*crown-x*x));
-  const occlusion=model[k+3]===3?1:1-cover*(1-step(-.025,.035,z-front))*(model[k+3]===0?.62:.93);
+   const occlusion=model[k+3]===3&&h<.08?1:1-cover*(1-step(-.025,.025,z-front))*(model[k+3]===0?.50:.96);
   projected[p+3]=step(0,.18,arriving)*mix(occlusion,1,step(0,.22,u));
   projected[p+4]=Math.max(0,Math.min(depths-1,Math.round((z/.40+1)*2)));
   projected[p+5]=u;projected[p+6]=tx;projected[p+7]=ty;
@@ -1196,6 +1276,13 @@ function returnToRose(t){
 const coarse=matchMedia('(pointer:coarse)');
 function label(){
  action.removeAttribute('aria-busy');
+ if(phase==='inspection'){
+  wishControls.hidden=true;treeControls.hidden=false;main.classList.add('inspecting');
+  action.setAttribute('aria-label','Ёлка. Проведи или нажми стрелки влево и вправо, чтобы повернуть. Enter — к письму');
+  action.setAttribute('aria-describedby','tree-instructions');
+  message.textContent='Рассмотри ёлку. Проведи, чтобы повернуть. Кнопка «К письму» продолжит открытку.';return;
+ }
+ treeControls.hidden=true;main.classList.remove('inspecting');action.removeAttribute('aria-describedby');
  if(phase==='blooming'){
    hint.textContent='Коснись · проведи — оживи';
    action.setAttribute('aria-label','Роза раскрывается. Нажми, чтобы продолжить');
@@ -1215,12 +1302,64 @@ function label(){
 }
 const durations={blooming:4200,folding:14500,opening:1450,closing:780,unfolding:4200};
 let earlyTap=false,progress=0,lastFrame,phaseFrame=null;
+let treeContinued=false;
+function stopTreeMotion(){
+ if(treeView.raf!==null)cancelAnimationFrame(treeView.raf);
+ treeView.raf=null;treeView.velocity=0;treeView.last=0;
+}
+function inspectTree(){
+ if(phase==='inspection')return;
+ const ms=motion.matches?treeTiming.turnEnd:Math.min(treeTiming.turnEnd,progress*durations.folding);
+ treeView.offset+=treeAngle(ms)-treeAngle(treeTiming.turnEnd);
+ if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;
+ phase='inspection';progress=treeTiming.turnEnd/durations.folding;
+ touchField.target=touchField.power=0;waves.length=sparks.length=0;pen.clearRect(0,0,width,height);
+ sceneBackground(0);label();renderTreeView();
+}
+function renderTreeView(){clear();evergreen(treeTiming.turnEnd)}
+function coastTree(now){
+ treeView.raf=null;
+ if(phase!=='inspection'||document.hidden)return;
+ const dt=Math.min(40,Math.max(0,now-treeView.last));treeView.last=now;
+ treeView.offset+=treeView.velocity*280*(1-Math.exp(-dt/280));
+ treeView.velocity*=Math.exp(-dt/280);renderTreeView();
+ if(Math.abs(treeView.velocity)>.000015)treeView.raf=requestAnimationFrame(coastTree);
+ else stopTreeMotion();
+}
+function continueTree(){
+ if(phase!=='inspection')return;
+ stopTreeMotion();cancelGesture();treeContinued=true;treeControls.hidden=true;main.classList.remove('inspecting');
+ action.removeAttribute('aria-describedby');action.setAttribute('aria-busy','true');
+ action.setAttribute('aria-label','Ёлка превращается в конверт');
+ if(treeControls.contains(document.activeElement))action.focus({preventScroll:true});
+ phase='folding';progress=treeTiming.turnEnd/durations.folding;lastFrame=performance.now();
+ phaseFrame=requestAnimationFrame(animate);
+}
+// Resolve this explicit control on pointer release too: browsers can suppress
+// a compatibility click immediately after a captured scene drag.
+let treeButtonGesture=null;
+treeContinue.addEventListener('pointerdown',e=>{
+ if(!e.isPrimary||e.button!==0||activePointers.size>1)return;
+ treeButtonGesture={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+ treeContinue.setPointerCapture(e.pointerId);
+});
+treeContinue.addEventListener('pointermove',e=>{
+ const g=treeButtonGesture;if(g?.id===e.pointerId&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>8)g.moved=true;
+});
+treeContinue.addEventListener('pointerup',e=>{
+ const g=treeButtonGesture;treeButtonGesture=null;
+ if(g?.id===e.pointerId&&!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=8)continueTree();
+});
+treeContinue.addEventListener('pointercancel',()=>{treeButtonGesture=null});
+treeContinue.addEventListener('lostpointercapture',()=>{treeButtonGesture=null});
+treeContinue.addEventListener('click',e=>{if(e.detail===0)continueTree()});
 function animate(now){
    phaseFrame=null;
    if(document.hidden||durations[phase]===undefined)return;
  const elapsed=Math.max(0,now-lastFrame);lastFrame=now;
   progress+=elapsed/durations[phase];
   const t=motion.matches?1:clamp(progress);
+  if(phase==='folding'&&!treeContinued&&(motion.matches||progress*durations.folding>=treeTiming.turnEnd)){inspectTree();return}
   const warmth=phase==='folding'?1-step(0,.32,t):phase==='unfolding'?step(.7,1,t):phase==='blooming'?1:0;
   sceneBackground(warmth);
  if(t<1){
@@ -1246,6 +1385,8 @@ function animate(now){
  if(earlyTap){earlyTap=false;begin('folding')}
 }
 function begin(name){
+  stopTreeMotion();treeControls.hidden=true;main.classList.remove('inspecting');
+  if(name==='folding'){treeContinued=false;treeView.offset=0}
   if(wishSwap)finishWishSwap();
   if(wishControls.contains(document.activeElement))action.focus({preventScroll:true});
   wishControls.hidden=true;
@@ -1258,6 +1399,7 @@ function begin(name){
  phase=name;progress=0;lastFrame=start=performance.now();animate(start);
 }
 function activate(){
+ if(phase==='inspection')return;
   if(phase==='unlocking'||phase==='blooming'){earlyTap=true;return}
  const next={rose:'folding',closed:'opening',open:'closing'}[phase];
  if(next)begin(next);
@@ -1266,22 +1408,39 @@ function activate(){
 // into the synthetic click that used to advance the story on touch devices.
 let gesture=null,suppressClickUntil=0;
 function cancelGesture(){
+ stopTreeMotion();
  const id=gesture?.id;gesture=null;suppressClickUntil=performance.now()+700;
  if(id!==undefined&&action.hasPointerCapture(id))action.releasePointerCapture(id);
 }
 action.addEventListener('pointerdown',e=>{
  if(!e.isPrimary||e.button!==0||activePointers.size>1)return;
- gesture={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+  stopTreeMotion();
+  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,time:performance.now(),moved:false,rotating:false};
  action.setPointerCapture(e.pointerId);
 });
 action.addEventListener('pointermove',e=>{
- if(gesture?.id===e.pointerId&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>8)gesture.moved=true;
+ if(gesture?.id!==e.pointerId)return;
+ const g=gesture,dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(Math.hypot(dx,dy)>8)g.moved=true;
+ const eligible=phase==='inspection'||phase==='folding'&&!treeContinued&&progress*durations.folding>=treeTiming.assemblyEnd;
+ if(eligible&&g.moved&&!g.rotating&&Math.abs(dx)>Math.abs(dy)*1.2){if(phase==='folding')inspectTree();g.rotating=true}
+ if(g.rotating&&phase==='inspection'){
+  const now=performance.now(),delta=(e.clientX-g.lastX)*tau/Math.max(280,width);
+  treeView.offset+=delta;
+  const velocity=delta/Math.max(12,now-g.time);
+  treeView.velocity=motion.matches?0:Math.max(-.004,Math.min(.004,treeView.velocity*.35+velocity*.65));
+  renderTreeView();
+ }
+ g.lastX=e.clientX;g.time=performance.now();
 });
 action.addEventListener('pointerup',e=>{
  if(gesture?.id!==e.pointerId){suppressClickUntil=performance.now()+700;return}
  const tap=action.hasPointerCapture(e.pointerId)&&!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<=8;
- gesture=null;suppressClickUntil=performance.now()+700;
-  if(action.hasPointerCapture(e.pointerId))action.releasePointerCapture(e.pointerId);
+  const rotating=gesture.rotating,lastMove=gesture.time;
+  gesture=null;suppressClickUntil=performance.now()+700;
+   if(action.hasPointerCapture(e.pointerId))action.releasePointerCapture(e.pointerId);
+  if(rotating&&phase==='inspection'&&!motion.matches&&performance.now()-lastMove<100&&Math.abs(treeView.velocity)>.000015){treeView.last=performance.now();treeView.raf=requestAnimationFrame(coastTree)}
+  else stopTreeMotion();
  if(tap)activate();
 });
 action.addEventListener('pointercancel',cancelGesture);
@@ -1289,10 +1448,16 @@ action.addEventListener('lostpointercapture',()=>{if(gesture)cancelGesture()});
 action.addEventListener('click',e=>{if(e.detail===0||performance.now()>suppressClickUntil)activate()});
 action.addEventListener('contextmenu',e=>e.preventDefault());
 action.addEventListener('keydown',e=>{
+ if(phase==='inspection'&&['ArrowLeft','ArrowRight','Enter',' '].includes(e.key)&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
+  e.preventDefault();stopTreeMotion();
+  if(e.key.startsWith('Arrow')){treeView.offset+=(e.key==='ArrowLeft'?-1:1)*.16;renderTreeView()}
+  else if(!e.repeat)continueTree();return;
+ }
  if(!['Enter',' '].includes(e.key)||e.ctrlKey||e.altKey||e.metaKey)return;
  e.preventDefault();if(!e.repeat)activate();
 });
 function resize(){
+   cancelGesture();
    rosePreparation++;nextRose=null;
    if(wishSwap)finishWishSwap();
   const rootStyle=getComputedStyle(document.documentElement);
@@ -1308,7 +1473,8 @@ function resize(){
   if(phase==='blooming')introduction(progress);
   if(phase==='rose')flower();
   if(phase==='unlocking')introduction(0);
- if(phase==='open'||phase==='closed')draw(phase==='open'?1:0);
+  if(phase==='open'||phase==='closed')draw(phase==='open'?1:0);
+  if(phase==='inspection')renderTreeView();
  if(phase==='open'&&!motion.matches)prepareNextRose();
 }
 let resizeFrame=null;
@@ -1504,7 +1670,7 @@ function liveTick(now){
  }
  pen.globalAlpha=1;
  liveSurface.frames++;liveSurface.cpuMs.push(performance.now()-before);if(liveSurface.cpuMs.length>240)liveSurface.cpuMs.shift();
-  const moving=!['gate','rose','closed','open'].includes(phase)||wishSwap;
+   const moving=!['gate','rose','closed','open','inspection'].includes(phase)||wishSwap;
   if(waves.length||sparks.length||f.power!==f.target||Math.hypot(f.vx,f.vy)>1||(moving&&f.power>0))wakeLiving();
 }
 function inHorizon(x,y){
@@ -1541,15 +1707,16 @@ function emitSparks(x,y,count,directed=false,strength=1){
  if(sparks.length>36)sparks.splice(0,sparks.length-36);
 }
 function resetField(){
+ treeButtonGesture=null;
  const f=touchField;f.target=0;f.vx=f.vy=f.time=0;f.id=null;
  waves.length=sparks.length=0;activePointers.clear();cancelGesture();liveSurface.last=0;
 }
-function fieldBlocked(e){return !!e.target.closest('input,button,label,a,#wish-controls')}
+function fieldBlocked(e){return phase==='inspection'||phase==='folding'||!!e.target.closest('input,button,label,a,#wish-controls')}
 // Track all fingers in capture phase, including contacts starting on controls.
 // Cancelling our one-finger effect leaves native pinch-zoom to the browser.
 document.addEventListener('pointerdown',e=>{
  activePointers.add(e.pointerId);
- if(activePointers.size>1){cancelGesture();touchField.target=0;touchField.vx=touchField.vy=0;waves.length=sparks.length=0;wakeLiving()}
+  if(activePointers.size>1){treeButtonGesture=null;cancelGesture();touchField.target=0;touchField.vx=touchField.vy=0;waves.length=sparks.length=0;wakeLiving()}
 },{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
   if(!e.isPrimary||activePointers.size>1)return;
@@ -1580,7 +1747,7 @@ function releaseField(e){
 }
 document.addEventListener('pointerup',releaseField,{capture:true,passive:true});
 document.addEventListener('pointercancel',releaseField,{capture:true,passive:true});
-document.documentElement.addEventListener('pointerleave',()=>{resetField();wakeLiving()});
+document.documentElement.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){resetField();wakeLiving()}});
 window.addEventListener('blur',()=>{resetField();wakeLiving()});
 document.addEventListener('visibilitychange',()=>{
    if(document.hidden){rosePreparation++;if(liveSurface.raf!==null)cancelAnimationFrame(liveSurface.raf);liveSurface.raf=null;if(phaseFrame!==null)cancelAnimationFrame(phaseFrame);phaseFrame=null;if(swapFrame!==null)cancelAnimationFrame(swapFrame);swapFrame=null;resetField();touchField.power=0;pen.clearRect(0,0,width,height)}
